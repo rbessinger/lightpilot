@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>LightPilot Settings</title>
+<style>
+  :root { --bg:#0b0b0f; --card:#16161d; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; --ok:#3ddc84; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; padding:12px; padding-bottom:60px; max-width:720px; margin:0 auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  h1 { font-size:18px; margin:0; letter-spacing:.5px; }
+  .top a { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--text); text-decoration:none; }
+  h2 { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; margin:22px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .field { margin-top:14px; }
+  .field:first-child { margin-top:0; }
+  label { display:flex; justify-content:space-between; font-size:14px; font-weight:600; }
+  label span { color:var(--dim); font-weight:500; }
+  .help { font-size:12px; color:var(--dim); margin:4px 0 0; line-height:1.45; }
+  select { width:100%; background:#0f0f14; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:15px; margin-top:6px; }
+  input[type=range] { width:100%; accent-color:var(--accent); height:32px; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; }
+  .seg.s4 { grid-template-columns:repeat(4,1fr); }
+  button { background:#1f1f29; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 8px; font-size:14px; font-weight:600; cursor:pointer; }
+  button.on { background:var(--accent); border-color:var(--accent); }
+  .meter { height:12px; background:#0f0f14; border-radius:6px; overflow:hidden; margin-top:8px; position:relative; }
+  .meter i { display:block; height:100%; width:0; background:linear-gradient(90deg,#33dd77,#ffcc00,#ff3c5a); transition:width .08s; }
+  .meter b { position:absolute; top:0; bottom:0; width:2px; background:#fff; opacity:.7; }
+  .stat { display:flex; gap:14px; font-size:13px; color:var(--dim); margin-top:6px; }
+  .stat b { color:var(--text); }
+  .pill { display:inline-block; font-size:12px; padding:4px 10px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .pill.live { color:var(--ok); border-color:#225533; }
+  .pill.bad { color:#fff; background:#c81e1e; border-color:#ff4040; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .toggle { display:flex; justify-content:flex-start; gap:10px; align-items:center; font-size:14px; font-weight:600; cursor:pointer; }
+  .toggle input { width:20px; height:20px; accent-color:var(--accent); }
+  code { font-family:ui-monospace, Menlo, monospace; font-size:12px; background:#0f0f14; padding:2px 6px; border-radius:6px; color:#cfcfe0; word-break:break-all; }
+  .hist { font-size:12px; color:var(--dim); line-height:1.7; }
+  .saved { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:var(--ok); color:#000; font-weight:700; font-size:13px; padding:8px 14px; border-radius:99px; opacity:0; transition:opacity .2s; }
+  .saved.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="top"><h1>SETTINGS</h1><div class="row" style="margin:0"><a href="/">Controller</a><a href="/rig">Rig Studio</a><a href="/start">Start page</a></div></div>
+<p class="help">These apply to every show and are saved on this Mac. Changes take effect right away.</p>
+
+<h2>Audio</h2>
+<div class="card">
+  <div class="field">
+    <label>Input <span id="inNow"></span></label>
+    <select id="input"></select>
+    <p class="help">Automatic uses Serato's virtual audio when Serato shares it (Setup, Audio, "Make Audio Output Available to Other Applications"), otherwise the Mac's default input. For CDJs or a mixer, pick your audio interface.</p>
+  </div>
+  <div class="field">
+    <label>Level <span><b id="db">–</b> dB · <b id="bpm">–</b> BPM</span></label>
+    <div class="meter"><i id="lvl"></i></div>
+  </div>
+  <div class="field">
+    <label>Input gain <span id="gainV"></span></label>
+    <input type="range" id="gain" min="10" max="400" step="5">
+    <p class="help">LightPilot sets its own levels as the music changes. Only touch this if the meter barely moves (turn up) or sits pinned at the top (turn down).</p>
+  </div>
+  <div class="field">
+    <label>Room noise <span id="gateV"></span></label>
+    <input type="range" id="gate" min="-75" max="-25" step="1">
+    <p class="help">Sound below this counts as silence (the lights go to a calm warm look). Raise it if you use a microphone in a loud room and the lights never settle during speeches.</p>
+  </div>
+</div>
+
+<h2>Lighting and safety</h2>
+<div class="card">
+  <div class="field">
+    <label>Strobe</label>
+    <div class="seg" id="strobe"></div>
+    <p class="help"><b>Full</b>: strobes on drops and the strobe button. <b>Gentle</b>: slower strobing and no automatic drop strobes. <b>Off</b>: no strobing or flashing anywhere, for venues that ban it or guests sensitive to flashing light.</p>
+  </div>
+  <div class="field">
+    <label>Brightness ceiling <span id="maxV"></span></label>
+    <input type="range" id="max" min="10" max="100" step="5">
+    <p class="help">The brightest the rig ever gets, including the blinder. Useful in small rooms. The Master slider on the controller works inside this.</p>
+  </div>
+  <div class="field">
+    <label>Moving-head movement size <span id="mvV"></span></label>
+    <input type="range" id="mv" min="0" max="100" step="5">
+    <p class="help">How far autopilot swings the moving heads. Each fixture's own limits (Rig Studio) always win.</p>
+  </div>
+  <div class="field">
+    <label>Starting vibe</label>
+    <div class="seg s4" id="style"></div>
+  </div>
+</div>
+
+<h2>DMX output</h2>
+<div class="card">
+  <div class="row" style="margin-top:0"><span class="pill" id="out">…</span><button id="reconnect">Reconnect DMX</button></div>
+  <p class="help">If the lights stop responding after a cable gets bumped, plug the USB interface back in and press Reconnect. "simulator" means no interface was found when LightPilot started: plug it in and reopen LightPilot.</p>
+</div>
+
+<h2>Phone and control</h2>
+<div class="card">
+  <p class="help" style="margin-top:0">Controller on your phone (same Wi-Fi): <code id="url"></code></p>
+  <p class="help">Stream Deck / Companion: HTTP GET <code id="api"></code> · OSC port <code id="osc"></code></p>
+</div>
+
+<h2>Software</h2>
+<div class="card">
+  <label class="toggle"><input type="checkbox" id="auto"> Install updates when LightPilot opens</label>
+  <p class="help">Updates never install mid-show. Version <b id="ver"></b>. "Update now" and "Undo last update" are on the <a href="/start" style="color:var(--text)">start page</a>.</p>
+  <p class="help">Show file: <code id="showfile"></code></p>
+</div>
+
+<h2>Recent song sections</h2>
+<div class="card"><div class="hist" id="hist">–</div></div>
+
+<div class="saved" id="saved">Saved</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let P = null;
+const flashSaved = () => { $('saved').classList.add('show'); setTimeout(() => $('saved').classList.remove('show'), 900); };
+async function save(patch) {
+  const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)});
+  const j = await r.json(); if (j.error) { alert(j.error); return; }
+  P = j; render(); flashSaved();
+}
+function seg(el, opts, cur, key) {
+  el.innerHTML = opts.map(([v, t]) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}">${t}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => save({ [key]: b.dataset.v }));
+}
+function render() {
+  const s = P.settings;
+  $('input').innerHTML = `<option value="">Automatic${P.input ? ' (now: ' + P.input + ')' : ''}</option>` +
+    P.inputs.map(i => `<option ${s.audio_input === i.name ? 'selected' : ''}>${i.name}</option>`).join('');
+  $('inNow').textContent = P.audio_live ? 'listening to ' + P.input : 'no input open';
+  $('gain').value = Math.round(s.gain * 100); $('gainV').textContent = Math.round(s.gain * 100) + '%';
+  $('gate').value = s.gate_db; $('gateV').textContent = s.gate_db + ' dB';
+  seg($('strobe'), [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], s.strobe_limit, 'strobe_limit');
+  $('max').value = Math.round(s.master_max * 100); $('maxV').textContent = Math.round(s.master_max * 100) + '%';
+  $('mv').value = Math.round(s.mover_range * 100); $('mvV').textContent = Math.round(s.mover_range * 100) + '%';
+  seg($('style'), P.styles.map(x => [x, x]), s.default_style, 'default_style');
+  $('out').textContent = P.output; $('out').className = 'pill' + (P.output === 'DMX disconnected' ? ' bad' : P.output !== 'simulator' ? ' live' : '');
+  $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
+  $('auto').checked = s.auto_update; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+}
+$('input').onchange = e => save({ audio_input: e.target.value || null });
+$('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
+$('gain').onchange = e => save({ gain: e.target.value / 100 });
+$('gate').oninput = e => { $('gateV').textContent = e.target.value + ' dB'; drawGate(); };
+$('gate').onchange = e => save({ gate_db: +e.target.value });
+$('max').oninput = e => $('maxV').textContent = e.target.value + '%';
+$('max').onchange = e => save({ master_max: e.target.value / 100 });
+$('mv').oninput = e => $('mvV').textContent = e.target.value + '%';
+$('mv').onchange = e => save({ mover_range: e.target.value / 100 });
+$('auto').onchange = e => save({ auto_update: e.target.checked });
+$('reconnect').onclick = async () => {
+  $('reconnect').textContent = 'Reconnecting…';
+  const j = await (await fetch('/api/dmx/reconnect', {method:'POST', body:'{}'})).json();
+  $('reconnect').textContent = 'Reconnect DMX'; $('out').textContent = j.output || j.error;
+};
+// live meter: dB scale -80..0, with the room-noise threshold marked
+function drawGate() {
+  let m = $('lvl').parentElement.querySelector('b'); if (!m) { m = document.createElement('b'); $('lvl').parentElement.appendChild(m); }
+  m.style.left = ((+$('gate').value + 80) / 80 * 100) + '%';
+}
+async function meter() {
+  try {
+    const s = await (await fetch('/state')).json();
+    $('bpm').textContent = Math.round(s.bpm);
+    $('hist').innerHTML = s.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>') || '–';
+  } catch (e) {}
+  try {
+    const j = await (await fetch('/api/settings?meter=1')).json();
+    $('db').textContent = j.rms_db > -119 ? Math.round(j.rms_db) : '–';
+    $('lvl').style.width = Math.max(0, Math.min(100, (j.rms_db + 80) / 80 * 100)) + '%';
+  } catch (e) {}
+  setTimeout(meter, 250);
+}
+fetch('/api/settings').then(r => r.json()).then(j => { P = j; render(); drawGate(); meter(); });
+</script>
+</body>
+</html>

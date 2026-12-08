@@ -1,0 +1,65 @@
+"""Global LightPilot settings (not part of any show): audio, safety limits, startup and updates.
+
+Saved in settings.json next to the program. Updates never touch it (it isn't in the repo).
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.path.join(ROOT, "settings.json")
+
+DEFAULTS = {
+    "audio_input": None,        # device name; None = Serato Virtual Audio if present, else the Mac's default input
+    "gain": 1.0,                # input gain (0.1..4)
+    "gate_db": -52.0,           # silence threshold in dBFS (-70 quiet room .. -30 loud room with a mic)
+    "default_style": "club",    # vibe at startup
+    "master_max": 1.0,          # brightness ceiling for the whole rig
+    "strobe_limit": "full",     # full | gentle (slower, no drop strobes) | off (no strobing anywhere)
+    "mover_range": 0.6,         # how big autopilot movements are
+    "auto_update": True,        # install updates when LightPilot opens
+}
+CHOICES = {"strobe_limit": ("full", "gentle", "off")}
+RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
+
+
+def load(path: str = PATH) -> dict:
+    s = copy.deepcopy(DEFAULTS)
+    try:
+        with open(path) as f:
+            s.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
+    except (OSError, ValueError):
+        pass
+    return validate(s)
+
+
+def validate(s: dict) -> dict:
+    out = copy.deepcopy(DEFAULTS)
+    for k, v in s.items():
+        if k not in DEFAULTS:
+            continue
+        if k in RANGES:
+            lo, hi = RANGES[k]
+            try:
+                out[k] = max(lo, min(hi, float(v)))
+            except (TypeError, ValueError):
+                pass
+        elif k in CHOICES:
+            if v in CHOICES[k]:
+                out[k] = v
+        elif k == "audio_input":
+            out[k] = str(v) if v not in (None, "", "auto") else None
+        elif k == "auto_update":
+            out[k] = bool(v)
+        elif k == "default_style":
+            out[k] = str(v)
+    return out
+
+
+def save(s: dict, path: str = PATH):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(s, f, indent=2)
+    os.replace(tmp, path)

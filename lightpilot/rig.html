@@ -46,6 +46,12 @@
   input[type=range] { padding:0; accent-color:var(--accent); }
   input[type=color] { padding:2px; height:36px; }
   .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .chk { display:flex !important; gap:8px; align-items:center; margin-top:6px; font-size:13px; color:var(--text); cursor:pointer; }
+  .chk input { width:16px; height:16px; accent-color:var(--accent); }
+  .kchips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .kchips button { font-size:11px; padding:5px 9px; border-radius:99px; background:var(--card2); color:var(--text); border:1px solid var(--line); cursor:pointer; }
+  .kchips button.on { background:var(--accent); border-color:var(--accent); }
+  .kbadge { font-size:10px; font-weight:700; padding:1px 6px; border-radius:99px; background:#2f2f3d; color:#cfcfe0; margin-left:6px; text-transform:uppercase; letter-spacing:.4px; }
   .msg { font-size:12px; padding:8px 10px; border-radius:8px; margin-top:8px; display:none; }
   .msg.err { display:block; background:#3a1218; color:#ff9aa8; border:1px solid #6a2030; }
   .msg.ok { display:block; background:#10301e; color:#8ff0b8; border:1px solid #1d5a36; }
@@ -115,7 +121,9 @@
 
     <section class="panel" id="tab-add">
       <h3>Fixture library</h3>
-      <input id="libq" placeholder="Search manufacturer or model">
+      <input id="libq" placeholder="Search: brand or model (e.g. Chauvet, Intimidator, Tetra)">
+      <div class="kchips" id="kindChips"></div>
+      <div class="kchips" id="brandChips"></div>
       <div class="lib" id="lib" style="margin-top:8px"></div>
       <p class="muted">Profiles come from the <b>profiles</b> folder: GDTF files from GDTF Share, Open Fixture Library files and simple JSON. Use the GDTF Share tool to add more.</p>
       <div id="addform" style="display:none">
@@ -275,8 +283,7 @@ function buildStage() {
 }
 
 const fxGroup = new THREE.Group(); scene.add(fxGroup);
-let fxObjs = {};   // name -> {body, lens, cone, spot, root}
-window.__fx = () => fxObjs;   // for automated checks
+let fxObjs = {};   // name -> {root, head, body, base, beams[{lens, cone, spot}], ...}
 const haloTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -289,31 +296,92 @@ function beamDir(f) {
   const a = THREE.MathUtils.degToRad(f.aim ?? 30), y = THREE.MathUtils.degToRad(f.yaw ?? 0);
   return new THREE.Vector3(Math.sin(y) * Math.cos(a), -Math.sin(a), Math.cos(y) * Math.cos(a)).normalize();
 }
+// how each kind of fixture looks in the previs
+const KIND = {
+  par:     { cone:.14, spot:.50, tex:'soft' },
+  wash:    { cone:.11, spot:.45, tex:'soft' },
+  spot:    { cone:.20, spot:.85, tex:'gobo' },
+  beam:    { cone:.48, spot:.95, tex:'hard' },
+  bar:     { cone:.13, spot:.45, tex:'soft' },
+  blinder: { cone:.08, spot:.35, tex:'soft', glow:.45 },
+  strobe:  { cone:.08, spot:.35, tex:'soft' },
+  laser:   { cone:.65, spot:1.0, tex:'hard' },
+};
+const spotTex = {};
+function makeTex(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  if (kind === 'soft') {
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(.55, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  } else if (kind === 'hard') {
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+  } else {   // gobo: a breakup pattern of dots, like a spot fixture's gobo wheel
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 15, 0, 7); g.fill();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.arc(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40, 13, 0, 7); g.fill(); }
+  }
+  return new THREE.CanvasTexture(c);
+}
+['soft', 'hard', 'gobo'].forEach(k => spotTex[k] = makeTex(k));
+const spotMat = tex => new THREE.MeshBasicMaterial({ color:0xffffff, map:spotTex[tex], transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false });
+
 function buildFixtures() {
   fxGroup.clear(); fxObjs = {};
   rig.fixtures.forEach(f => {
     const root = new THREE.Group();
     const isSfx = f.light === false && f.mover === false;
-    const body = isSfx
-      ? new THREE.Mesh(new THREE.BoxGeometry(.45, .3, .35), new THREE.MeshStandardMaterial({ color:0x3a3a48, metalness:.3, roughness:.6 }))
-      : new THREE.Mesh(new THREE.CylinderGeometry(.13, .16, f.mover ? .34 : .26, 20), new THREE.MeshStandardMaterial({ color:f.mover ? 0x34343c : 0x2a2a30, metalness:.5, roughness:.5 }));
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(.12, 20), new THREE.MeshBasicMaterial({ color:0x000000 }));
-    lens.position.y = -.131; lens.rotation.x = Math.PI / 2;
-    const head = new THREE.Group(); head.add(body); head.add(lens); root.add(head);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 40, 1, true), coneMat());
-    const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 40), coneMat());
-    spot.rotation.x = -Math.PI / 2;
-    fxGroup.add(root); fxGroup.add(cone); fxGroup.add(spot);
+    const kind = isSfx ? 'sfx' : (f.kind || (f.mover ? 'wash' : 'par'));
+    const look = KIND[kind] || KIND.par;
+    const cells = kind === 'bar' ? Math.max(1, Math.min(48, f.cells || 1)) : 1;
+    const barW = Math.max(.5, Math.min(1.2, cells * .1));
+    let body;
+    if (isSfx) body = new THREE.Mesh(new THREE.BoxGeometry(.45, .3, .35), new THREE.MeshStandardMaterial({ color:0x3a3a48, metalness:.3, roughness:.6 }));
+    else if (kind === 'bar') body = new THREE.Mesh(new THREE.BoxGeometry(barW, .09, .1), new THREE.MeshStandardMaterial({ color:0x26262e, metalness:.5, roughness:.5 }));
+    else if (kind === 'blinder' || kind === 'strobe') body = new THREE.Mesh(new THREE.BoxGeometry(.34, .12, .24), new THREE.MeshStandardMaterial({ color:0x2a2a30, metalness:.5, roughness:.5 }));
+    else body = new THREE.Mesh(new THREE.CylinderGeometry(kind === 'beam' ? .09 : .13, .16, f.mover ? .34 : .26, 20), new THREE.MeshStandardMaterial({ color:f.mover ? 0x34343c : 0x2a2a30, metalness:.5, roughness:.5 }));
+    const head = new THREE.Group(); head.add(body); root.add(head);
+    // moving heads get a base: on the floor below the head, or above it when hung from a truss
+    let base = null;
+    if (f.mover) {
+      base = new THREE.Mesh(new THREE.BoxGeometry(.34, .08, .3), new THREE.MeshStandardMaterial({ color:0x1e1e24, metalness:.4, roughness:.6 }));
+      base.position.y = f.hung ? .26 : -.26; root.add(base);
+    }
+    const beams = [];
+    for (let k = 0; k < cells; k++) {
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(kind === 'bar' ? Math.min(.045, barW / cells * .4) : (kind === 'beam' ? .07 : .12), 20), new THREE.MeshBasicMaterial({ color:0x000000 }));
+      const off = cells > 1 ? (k - (cells - 1) / 2) * (barW / cells) : 0;
+      lens.position.set(off, kind === 'bar' ? -.046 : -.131, 0); lens.rotation.x = Math.PI / 2;
+      head.add(lens);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 32, 1, true), coneMat());
+      const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 40), spotMat(look.tex));
+      spot.rotation.x = -Math.PI / 2;
+      fxGroup.add(cone); fxGroup.add(spot);
+      lens.userData.name = f.name;
+      if (isSfx) { cone.visible = false; spot.visible = false; lens.visible = false; }
+      beams.push({ lens, cone, spot, off });
+    }
+    fxGroup.add(root);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:haloTex, color:0xffffff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false }));
     halo.scale.setScalar(1.6); root.add(halo);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.24, .015, 8, 32), new THREE.MeshBasicMaterial({ color:0xff3c5a }));
     ring.rotation.x = Math.PI / 2; ring.visible = false; root.add(ring);
-    body.userData.name = f.name; lens.userData.name = f.name;
-    if (isSfx) { cone.visible = false; spot.visible = false; lens.visible = false; }
-    fxObjs[f.name] = { root, head, body, lens, cone, spot, ring, halo, isSfx };
+    body.userData.name = f.name; if (base) base.userData.name = f.name;
+    fxObjs[f.name] = { root, head, body, base, beams, ring, halo, isSfx, kind, look, lens: beams[0].lens };
     placeFixture(f);
   });
   $('hudCount').textContent = `${rig.fixtures.length} fixtures`;
+}
+window.__fx = () => fxObjs;   // for automated checks
+
+// a moving head's logical pan/tilt (what the engine wants) -> where it physically points.
+// Same steps as the DMX output: position limits, then reverse pan / tilt; hung fixtures move mirrored.
+function moverAngles(f, pt) {
+  let pan = Math.min(f.pan_max ?? 1, Math.max(f.pan_min ?? 0, pt[0]));
+  let tilt = Math.min(f.tilt_max ?? 1, Math.max(f.tilt_min ?? 0, pt[1]));
+  if (f.invert_pan) pan = 1 - pan;
+  if (f.invert_tilt) tilt = 1 - tilt;
+  const flip = f.hung ? -1 : 1;
+  return { yaw: (pan - 0.5) * (f.pan_range || 540) * flip, aim: (tilt - 0.62) * (f.tilt_range || 270) * 0.5 * flip };
 }
 function placeFixture(f, pt) {
   const o = fxObjs[f.name]; if (!o) return;
@@ -322,22 +390,29 @@ function placeFixture(f, pt) {
   o.ring.visible = selected.has(f.name);
   if (o.isSfx) return;
   let ff = f;
-  if (f.mover && pt) ff = { ...f, yaw: (f.yaw || 0) + (pt[0] - 0.5) * 540, aim: Math.max(-90, Math.min(90, (f.aim ?? 30) + (pt[1] - 0.5) * 135)) };
+  if (f.mover) {
+    const m = moverAngles(f, pt || [0.5, 0.62]);
+    ff = { ...f, yaw: (f.yaw || 0) + m.yaw, aim: (f.aim ?? 30) + m.aim };
+  }
   const dir = beamDir(ff);
   o.head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  // beam until it hits the floor (or 12 m)
-  let len = 12;
-  if (dir.y < -0.01) len = Math.min(12, pos.y / -dir.y);
-  const r = Math.tan(THREE.MathUtils.degToRad((f.beam || 25) / 2)) * len;
-  o.cone.geometry.dispose();
-  o.cone.geometry = new THREE.ConeGeometry(r, len, 40, 1, true);
-  o.cone.geometry.translate(0, -len / 2, 0);           // tip at origin, opening along -Y
-  o.cone.position.copy(pos);
-  o.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  o.spot.visible = dir.y < -0.01 && len < 12;
-  const hit = pos.clone().add(dir.clone().multiplyScalar(len));
-  o.spot.position.set(hit.x, .03, hit.z);
-  o.spot.scale.setScalar(Math.max(.05, r));
+  // bars: lay the bar across the stage, then point it
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(o.head.quaternion);
+  for (const b of o.beams) {
+    const p0 = pos.clone().add(side.clone().multiplyScalar(b.off));
+    let len = 12;
+    if (dir.y < -0.01) len = Math.min(12, p0.y / -dir.y);
+    const r = Math.tan(THREE.MathUtils.degToRad((f.beam || 25) / 2)) * len;
+    b.cone.geometry.dispose();
+    b.cone.geometry = new THREE.ConeGeometry(Math.max(.01, r), len, 32, 1, true);
+    b.cone.geometry.translate(0, -len / 2, 0);           // tip at origin, opening along -Y
+    b.cone.position.copy(p0);
+    b.cone.quaternion.copy(o.head.quaternion);
+    b.spot.visible = dir.y < -0.01 && len < 12;
+    const hit = p0.clone().add(dir.clone().multiplyScalar(len));
+    b.spot.position.set(hit.x, .03, hit.z);
+    b.spot.scale.setScalar(Math.max(.05, r));
+  }
 }
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -371,28 +446,31 @@ function paint() {
       const pt = state.pan_tilt[f.name], k = pt.join(',');
       if (o.lastPt !== k) { o.lastPt = k; placeFixture(f, pt); }
     }
-    const cols = state.fixtures?.[f.name];
-    let hex = cols ? cols[0] : '#000000';
+    const cols = state.fixtures?.[f.name] || ['#000000'];
     const fv = state.fx_view || {}, blackout = state.ov?.blackout;
-    let coneOp = .16, spotOp = .55, haloOp = 0;
+    let coneK = 1, spotK = 1, haloOp = (o.look.glow || 0), on = true;
     if (fv.strobe && !blackout) {
       // strobe: hard, short, white-hot flashes at the real rate (simulated here so it doesn't depend on polling speed)
-      const idx = cellIndex[f.name] ?? 0;
-      hex = fv.strobe.colors[idx] || '#ffffff';
-      const on = fv.strobe.div ? (beatNow() * fv.strobe.div) % 1 < 0.3 : (now * fv.strobe.hz) % 1 < 0.3;
-      if (!on) hex = '#000000';
-      coneOp = .42; spotOp = .9; haloOp = on ? .35 : 0;
+      on = fv.strobe.div ? (beatNow() * fv.strobe.div) % 1 < 0.3 : (now * fv.strobe.hz) % 1 < 0.3;
+      coneK = 2.4; spotK = 1.3; haloOp = on ? .35 : 0;
     } else if (fv.blinder && !blackout) {
       // blinder: a steady, wide wall of light aimed at the crowd: big soft glow, no flicker
-      coneOp = .26; spotOp = .75; haloOp = .95;
+      coneK = 1.7; spotK = 1.4; haloOp = .95;
     }
-    tmpC.set(hex);
-    const lum = Math.max(tmpC.r, tmpC.g, tmpC.b);
-    o.lens.material.color.copy(tmpC);
-    o.cone.material.color.copy(tmpC); o.cone.material.opacity = coneOp * (lum > 0 ? 1 : 0);
-    o.spot.material.color.copy(tmpC); o.spot.material.opacity = spotOp * (lum > 0 ? 1 : 0);
-    o.halo.material.color.copy(tmpC); o.halo.material.opacity = haloOp * lum;
-    o.halo.scale.setScalar(fv.blinder && !fv.strobe ? 2.4 : 1.1);
+    let first = null;
+    o.beams.forEach((b, k) => {
+      let hex = cols[k] || cols[0];
+      if (fv.strobe && !blackout) hex = on ? (fv.strobe.colors[(cellIndex[f.name] ?? 0) + k] || '#ffffff') : '#000000';
+      tmpC.set(hex);
+      const lum = Math.max(tmpC.r, tmpC.g, tmpC.b);
+      b.lens.material.color.copy(tmpC);
+      b.cone.material.color.copy(tmpC); b.cone.material.opacity = Math.min(.8, o.look.cone * coneK) * (lum > 0 ? 1 : 0);
+      b.spot.material.color.copy(tmpC); b.spot.material.opacity = Math.min(1, o.look.spot * spotK) * (lum > 0 ? 1 : 0);
+      if (!first) first = tmpC.clone();
+    });
+    const lum0 = Math.max(first.r, first.g, first.b);
+    o.halo.material.color.copy(first); o.halo.material.opacity = haloOp * lum0;
+    o.halo.scale.setScalar(fv.blinder && !fv.strobe ? 2.4 : (o.kind === 'blinder' ? 1.6 : 1.1));
   }
   const fv = state.fx_view || {};
   $('hudFx').style.display = (fv.strobe || fv.blinder) ? '' : 'none';
@@ -409,7 +487,7 @@ function pick(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hits = ray.intersectObjects(Object.values(fxObjs).flatMap(o => [o.body, o.lens]));
+  const hits = ray.intersectObjects(Object.values(fxObjs).flatMap(o => [o.body, o.base, ...o.beams.map(b => b.lens)].filter(Boolean)));
   return hits.length ? hits[0].object.userData.name : null;
 }
 renderer.domElement.addEventListener('pointerdown', ev => {
@@ -497,6 +575,53 @@ function renderList() {
     };
   });
 }
+const KIND_LABEL = { par:'Par / wash light', wash:'Moving wash', spot:'Moving spot (gobos)', beam:'Moving beam', bar:'LED bar', blinder:'Blinder', strobe:'Strobe', laser:'Laser', sfx:'Effects machine' };
+function kindLine(f) {
+  const bits = [KIND_LABEL[f.kind] || f.kind || ''];
+  if (f.zoom) bits.push('zoom');
+  if (f.gobo && f.kind !== 'spot') bits.push('gobos');
+  if (f.prism) bits.push('prism');
+  if (f.pan_range) bits.push(`pan ${Math.round(f.pan_range)}° / tilt ${Math.round(f.tilt_range || 0)}°`);
+  return bits.filter(Boolean).join(' · ');
+}
+const degOf = (v, range) => Math.round((v - 0.5) * (range || 540));
+function moverEditor(f) {
+  const pr = f.pan_range || 540, tr = f.tilt_range || 270;
+  const pmin = f.pan_min ?? 0, pmax = f.pan_max ?? 1, tmin = f.tilt_min ?? 0, tmax = f.tilt_max ?? 1;
+  return `<h3 style="margin-top:14px">Moving head</h3>
+    <label class="chk"><input type="checkbox" id="eHung" ${f.hung ? 'checked' : ''}> Hung upside down (from a truss)</label>
+    <label class="chk"><input type="checkbox" id="eInvP" ${f.invert_pan ? 'checked' : ''}> Reverse pan</label>
+    <label class="chk"><input type="checkbox" id="eInvT" ${f.invert_tilt ? 'checked' : ''}> Reverse tilt</label>
+    <p class="muted" style="margin:6px 0">Mirror a pair of movers by reversing pan on one of them. Limits keep the beam out of eyes, off the ceiling and away from the walls: autopilot moves inside them and nothing can go past them.</p>
+    <label>Pan limits <span id="panLbl">${degOf(pmin, pr)}° to ${degOf(pmax, pr)}°</span></label>
+    <div class="row"><input id="ePanMin" type="range" min="0" max="100" value="${Math.round(pmin * 100)}"><input id="ePanMax" type="range" min="0" max="100" value="${Math.round(pmax * 100)}"></div>
+    <label>Tilt limits <span id="tiltLbl">${degOf(tmin, tr)}° to ${degOf(tmax, tr)}°</span></label>
+    <div class="row"><input id="eTiltMin" type="range" min="0" max="100" value="${Math.round(tmin * 100)}"><input id="eTiltMax" type="range" min="0" max="100" value="${Math.round(tmax * 100)}"></div>
+    <div class="row"><button class="btn" id="eShowLim">Show limits on the real light</button><button class="btn" id="eResetLim">Full range</button></div>`;
+}
+function wireMover(f) {
+  const pr = f.pan_range || 540, tr = f.tilt_range || 270;
+  const chk = (id, key) => $(id).onchange = e => { f[key] = e.target.checked; placeFixture(f, state?.pan_tilt?.[f.name]); setDirty(true); };
+  chk('eHung', 'hung'); chk('eInvP', 'invert_pan'); chk('eInvT', 'invert_tilt');
+  $('eHung').addEventListener('change', () => buildFixtures());
+  const lim = () => {
+    let a = +$('ePanMin').value / 100, b = +$('ePanMax').value / 100, c = +$('eTiltMin').value / 100, d = +$('eTiltMax').value / 100;
+    if (a > b) [a, b] = [b, a];
+    if (c > d) [c, d] = [d, c];
+    Object.assign(f, { pan_min: a, pan_max: b, tilt_min: c, tilt_max: d });
+    $('panLbl').textContent = `${degOf(a, pr)}° to ${degOf(b, pr)}°`;
+    $('tiltLbl').textContent = `${degOf(c, tr)}° to ${degOf(d, tr)}°`;
+    setDirty(true);
+  };
+  ['ePanMin', 'ePanMax', 'eTiltMin', 'eTiltMax'].forEach(id => $(id).oninput = lim);
+  $('eResetLim').onclick = () => { ['ePanMin', 'eTiltMin'].forEach(id => $(id).value = 0); ['ePanMax', 'eTiltMax'].forEach(id => $(id).value = 100); lim(); };
+  // walk the real fixture to each corner of its limits (uses the programmer, then lets go)
+  $('eShowLim').onclick = async () => {
+    const corners = [[f.pan_min, f.tilt_min], [f.pan_max, f.tilt_min], [f.pan_max, f.tilt_max], [f.pan_min, f.tilt_max]];
+    for (const [p, t] of corners) { await cmd('programmer', { [f.name]: { pan: p, tilt: t, color: '#ffffff', intensity: 1 } }); await new Promise(r => setTimeout(r, 1200)); }
+    await cmd('programmer', { [f.name]: null });
+  };
+}
 function renderEditor() {
   const ed = $('editor');
   if (selected.size !== 1) { ed.innerHTML = selected.size > 1 ? `<h3>${selected.size} fixtures selected</h3>
@@ -504,7 +629,7 @@ function renderEditor() {
     <datalist id="grpList">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist>
     <div class="row"><button class="btn" id="spread">Spread evenly across stage</button><button class="btn" id="delSel">Remove</button></div>` : ''; wireMulti(); return; }
   const f = rig.fixtures.find(x => x.name === [...selected][0]); if (!f) return;
-  ed.innerHTML = `<h3>Edit ${f.name}</h3>
+  ed.innerHTML = `<h3>Edit ${f.name}</h3><p class="muted" style="margin:-4px 0 8px">${kindLine(f)}</p>
     <div class="grid2">
       <div><label>Name</label><input id="eName" value="${f.name}"></div>
       <div><label>Group</label><input id="eGroup" list="grpList1" value="${f.group || 'wash'}"><datalist id="grpList1">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist></div>
@@ -518,7 +643,8 @@ function renderEditor() {
     </div>
     <label style="margin-top:8px">Tilt ${Math.round(f.aim)}° (90 down, 0 level, -90 up)</label><input id="eAim" type="range" min="-90" max="90" value="${f.aim}">
     <label>Direction ${Math.round(f.yaw)}° (0 audience, 180 back wall)</label><input id="eYaw" type="range" min="-180" max="180" value="${f.yaw}">
-    <label>Beam angle ${Math.round(f.beam)}°</label><input id="eBeam" type="range" min="4" max="90" value="${f.beam}">
+    <label>Beam angle ${Math.round(f.beam)}°${f.beam_range ? ` (this fixture: ${f.beam_range[0]}°${f.beam_range[1] !== f.beam_range[0] ? ' to ' + f.beam_range[1] + '°' : ''})` : ''}</label><input id="eBeam" type="range" min="${f.beam_range ? f.beam_range[0] : 2}" max="${f.beam_range ? Math.max(f.beam_range[0] + 1, f.beam_range[1]) : 90}" value="${f.beam}" ${f.beam_range && f.beam_range[0] === f.beam_range[1] ? 'disabled' : ''}>
+    ${f.mover ? moverEditor(f) : ''}
     <div class="row"><button class="btn" id="eDup">Duplicate</button><button class="btn" id="eDel">Remove</button></div>`;
   const bind = (id, key, conv) => $(id).addEventListener('input', e => {
     const v = conv(e.target.value);
@@ -535,6 +661,7 @@ function renderEditor() {
   bind('eUni', 'universe', v => Math.max(0, (+v || 1) - 1)); bind('eAddr', 'address', v => +v || 1);
   bind('eX', 'x', v => +v); bind('eY', 'y', v => +v); bind('eZ', 'z', v => +v);
   bind('eAim', 'aim', v => +v); bind('eYaw', 'yaw', v => +v); bind('eBeam', 'beam', v => +v);
+  if (f.mover) wireMover(f);
   $('eDel').onclick = () => removeFixtures([f.name]);
   $('eDup').onclick = () => {
     const copy = { ...f, name: uniqueName(f.name), x: f.x + 0.6 };
@@ -576,10 +703,19 @@ function nextFree(uni, footprint) {
 
 // ---------------------------------------------------------------- library + add
 async function loadLibrary() { library = (await api('/api/library')).filter(x => !x.error); renderLib(); }
+let libKind = null, libBrand = null;
+const KIND_SHORT = { par:'Par', wash:'Moving wash', spot:'Moving spot', beam:'Beam', bar:'Bar', blinder:'Blinder', strobe:'Strobe', laser:'Laser', sfx:'Fog / FX' };
 function renderLib() {
   const q = $('libq').value.toLowerCase();
-  const items = library.filter(x => `${x.manufacturer} ${x.name}`.toLowerCase().includes(q));
-  $('lib').innerHTML = items.map(x => `<div data-path="${x.path}" class="${libSel?.path === x.path ? 'sel' : ''}"><b>${x.manufacturer}</b> ${x.name}<span class="fmt">${x.format}</span><div class="muted">${x.modes.map(m => (m.name || m.label || '') + ' ' + m.footprint + 'ch').join(' · ')}</div></div>`).join('') || '<div class="muted">No matches</div>';
+  const kinds = [...new Set(library.map(x => x.kind))].filter(Boolean);
+  $('kindChips').innerHTML = ['all', ...kinds].map(k => `<button class="${(libKind || 'all') === k ? 'on' : ''}" data-kc="${k}">${k === 'all' ? 'All types' : KIND_SHORT[k] || k}</button>`).join('');
+  const brands = [...new Set(library.map(x => x.manufacturer))].sort();
+  $('brandChips').innerHTML = ['all', ...brands].map(b => `<button class="${(libBrand || 'all') === b ? 'on' : ''}" data-bc="${b}">${b === 'all' ? 'All brands' : b}</button>`).join('');
+  document.querySelectorAll('[data-kc]').forEach(b => b.onclick = () => { libKind = b.dataset.kc === 'all' ? null : b.dataset.kc; renderLib(); });
+  document.querySelectorAll('[data-bc]').forEach(b => b.onclick = () => { libBrand = b.dataset.bc === 'all' ? null : b.dataset.bc; renderLib(); });
+  const items = library.filter(x => `${x.manufacturer} ${x.name}`.toLowerCase().includes(q) && (!libKind || x.kind === libKind) && (!libBrand || x.manufacturer === libBrand));
+  $('lib').innerHTML = items.slice(0, 150).map(x => `<div data-path="${x.path}" class="${libSel?.path === x.path ? 'sel' : ''}"><b>${x.manufacturer}</b> ${x.name}<span class="kbadge">${KIND_SHORT[x.kind] || x.kind || ''}</span><span class="fmt">${x.format}</span><div class="muted">${x.modes.slice(0, 4).map(m => (m.name || m.label || '') + ' ' + m.footprint + 'ch').join(' · ')}${x.modes.length > 4 ? ' · +' + (x.modes.length - 4) + ' more' : ''}</div></div>`).join('')
+    + (items.length > 150 ? `<div class="muted">${items.length - 150} more: narrow it with a search or a brand.</div>` : '') || '<div class="muted">No matches</div>';
   document.querySelectorAll('#lib [data-path]').forEach(el => el.onclick = () => {
     libSel = library.find(x => x.path === el.dataset.path); renderLib();
     $('addform').style.display = 'block';
@@ -605,12 +741,17 @@ $('addGo').onclick = () => {
     if (place === 'floor') { y = 0.15; z = -D + 1.3; aim = -70; yaw = 180; }
     if (place === 'sides') { const left = i % 2 === 0; x = (left ? -1 : 1) * (W / 2 + .5); y = 2.2 + Math.floor(i / 2) * .4; z = 0; yaw = left ? 35 : -35; aim = 20; }
     const isSfx = m.light === false && m.mover === false;
+    const br = m.beam_range;
+    const beam = br ? (m.kind === 'beam' ? br[0] : m.kind === 'spot' ? Math.round((br[0] + br[1]) / 2) : br[1]) : (m.kind === 'beam' ? 4 : 25);
     if (isSfx) { y = 0.15; z = 1.2; aim = 0; }          // effects machines sit on the stage floor, downstage
     const f = { name: uniqueName($('addName').value || libSel.name), profile: '../profiles/' + libSel.path, mode: m.name,
-                universe: uni, address: addr, x: Math.round(x * 10) / 10, y, z, aim, yaw, beam: 25,
+                universe: uni, address: addr, x: Math.round(x * 10) / 10, y, z, aim, yaw, beam,
+                hung: !!(m.mover && place === 'truss'),
                 group: isSfx ? 'sfx' : m.mover ? 'movers' : place === 'floor' ? 'uplight' : 'wash',
                 footprint: m.footprint, cells: m.cells, label: `${libSel.manufacturer} ${libSel.name}`,
-                light: m.light, mover: m.mover, sfx: m.sfx || [], roles: m.roles };
+                light: m.light, mover: m.mover, sfx: m.sfx || [], roles: m.roles,
+                kind: m.kind, beam_range: m.beam_range, pan_range: m.pan_range, tilt_range: m.tilt_range,
+                zoom: m.zoom, gobo: m.gobo, prism: m.prism };
     rig.fixtures.push(f); added.push(f.name);
     addr = nextFree(uni, m.footprint);
   }
@@ -718,7 +859,7 @@ function renderScenes() {
 $('apply').onclick = async () => {
   if (histT) histCommit();
   try {
-    const body = { ...rig, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, ...f }) => f) };
+    const body = { ...rig, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, kind, beam_range, pan_range, tilt_range, zoom, gobo, prism, ...f }) => f) };
     const r = await api('/api/rig', body);
     rig = r.rig; buildFixtures(); refreshSelection(); renderPatch();
     restoring = true; setDirty(false); restoring = false;

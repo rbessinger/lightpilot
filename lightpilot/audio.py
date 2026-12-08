@@ -59,6 +59,7 @@ class Analyzer:
         self.beat_events = collections.deque(maxlen=32)
         self.link = None                   # optional LinkClock
         self.gain = 1.0                    # user input gain
+        self.gate_db = -52.0               # below this the room counts as silent (raise it in a noisy room)
         self.pending = np.zeros(0, np.float32)
 
     # ---------------------------------------------------------------- feed
@@ -100,7 +101,7 @@ class Analyzer:
         self.low_long += (ln - self.low_long) * a_l
 
         # silence: very quiet in absolute terms
-        if self.rms_db > -52:
+        if self.rms_db > self.gate_db:
             self.silent_since = self.t
 
         # onset strength: log-spectral flux, kick band weighted
@@ -120,7 +121,7 @@ class Analyzer:
         self.flux_hist.append(flux_low)
         self.low_peak = max(low, getattr(self, "low_peak", 1e-9) * (1 - 1 / (self.fps * 4)))
         sub_heavy = low > 0.2 * self.low_peak and low > 0.3 * mid
-        if flux_low > thr and sub_heavy and (self.t - self.last_kick) > 0.25 and self.rms_db > -50:
+        if flux_low > thr and sub_heavy and (self.t - self.last_kick) > 0.25 and self.rms_db > self.gate_db + 2:
             self.last_kick = self.t
             self.kicks.append(self.t)
             self._phase_correct(self.t)

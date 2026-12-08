@@ -63,6 +63,9 @@ CDJ gigs: run Deep Symmetry's free Beat Link Trigger on the Mac to bridge the CD
 Open `http://<your Mac's IP>:8080/rig` on a laptop or tablet (works on a phone too).
 
 - **Rig:** every fixture in a 3D stage. Drag fixtures to move them; set height, tilt, direction and beam angle; press **ID** to flash one fixture in the room while you address it.
+- **Fixture library:** about 200 real fixtures from American DJ, Chauvet DJ and Chauvet Professional, Martin, Elation, Blizzard, Clay Paky, ETC, Shehds, Venue, Robe, Ayrton, GLP, Eliminator, Betopper, U'King and Rockville (from the Open Fixture Library, MIT license). Filter by type (par, moving wash, moving spot, beam, bar, blinder, strobe, fog/FX) and brand, or search. Spots and washes that use a color wheel instead of RGB follow the palette by picking the closest wheel color. Movers use 16-bit pan/tilt where the fixture has it.
+- **Previs knows the fixture type:** washes and pars draw a soft wide beam, spots a harder beam with a gobo pattern on the floor, beam fixtures a narrow bright shaft, LED bars one beam per pixel, blinders a warm glow. The beam angle slider only goes as wide or narrow as that fixture's zoom can.
+- **Moving heads:** in the fixture editor, tick **Hung upside down** for truss-mounted movers (the previs flips it and moves it mirrored, like the real thing), and **Reverse pan** / **Reverse tilt** to mirror a pair. **Pan and tilt limits** keep beams out of eyes, off the ceiling and away from walls: autopilot moves inside them, and cues and positions can never go past them. **Show limits on the real light** walks the fixture to each corner so you can check them in the room.
 - **Groups:** every fixture has a group (shown as a colored tag). Each group runs its own effect with its own colors, so the rig never does the same thing everywhere. **Auto-group** sorts them for you: moving heads, truss, floor uplights, effects machines, and a front line of 4 or more split into outer and inner pairs. To set your own, select several fixtures and type a group name (for example "left" and "right"). If you never set groups, a plain line of 4+ identical lights is split into outer and inner automatically.
 - **Add:** pick a profile from the library (your `profiles` folder: GDTF Share files, Open Fixture Library, JSON), choose mode and quantity, and it auto-addresses into the next free channels. Placement presets: front line, back truss, floor uplights, side stands.
 - **Patch:** a 512-channel map per universe with conflicts in red, plus an addressing sheet to set fixtures by.
@@ -102,6 +105,23 @@ HTTP base: `http://<LightPilot Mac IP>:8080/api/` · OSC: UDP port `9000`, addre
 | Status for feedback | `status` (JSON: cue, next_cue, section, bpm, sparks_armed, fog, haze, bubbles...) | |
 
 Tip: in Companion, put `blinder/press` on the button's press action and `blinder/release` on its release action. Then the Stream Deck button behaves exactly like the phone button (hold, toggle or bump, whatever you set in Button settings), and you can change the behavior later without touching Companion. Keep sparks ARM and FIRE on separate buttons, and only give the FOH engineer FIRE if you want them to have it.
+
+## Settings page
+
+Open **Settings** from the controller's top bar (or `http://<your Mac's IP>:8080/settings`). It applies to every show and is saved in `/Users/rossbessinger/LightPilot/settings.json`:
+
+- **Audio:** pick the input (Automatic = Serato's virtual audio when shared, else the Mac's default input; pick your interface for CDJs or a mixer), a live level meter, input gain, and **Room noise** (raise it when a microphone in a loud room keeps the lights from settling during speeches).
+- **Strobe:** Full, Gentle (slower, no automatic drop strobes) or Off (no strobing or flashing anywhere, for venues that ban it or guests sensitive to flashing light).
+- **Brightness ceiling**, **moving-head movement size** and **starting vibe**.
+- **Reconnect DMX** if a cable gets bumped, plus the phone and Stream Deck addresses, auto-update on/off, and the recent song sections.
+
+## SFX (controller)
+
+- **Fog:** hold, 3-second burst, **Auto fog** on drops, **Fog output** (how hard it pumps), and a **Fog timer** (a burst every 1 to 15 minutes, for 2 to 10 seconds) for a steady light fog all night.
+- **Haze** level and **Fan** speed (AUTO runs the hazer's fan with the haze level).
+- **Machine settings** (gear): auto fog burst length and the minimum gap between auto bursts.
+- Bubbles and cold sparks as before. **STOP ALL EFFECTS** stops everything.
+- Stream Deck / Companion: `fan/<0-100>` or `fan/auto`, `foglevel/<0-100>`, `fogtimer/on|off|toggle`.
 
 ## Phone controls
 

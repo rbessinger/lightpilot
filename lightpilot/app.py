@@ -23,6 +23,7 @@ import numpy as np
 from .audio import Analyzer, LinkClock, start_input
 from . import library as lib
 from . import updater
+from . import settings as settings_mod
 from .engine import Engine, PALETTES, STYLES
 from .fixtures import load_patch, fixtures_from_dict, scan_library
 from .output import build_frames, make_output
@@ -48,6 +49,7 @@ class Show:
         self.engine.scenes = self.doc.get("scenes", [])
         self.engine.positions = self.doc.get("positions", [])
         self.engine.set_perf(self.doc.get("performance", {}))
+        self.engine.sfx_set(self.doc.get("sfx_settings", {}))
         self.output = output
         self.looks = []
         self.frames = {}
@@ -55,6 +57,60 @@ class Show:
         self.t0 = time.monotonic()
         self._out_ready = threading.Event()
         self.output_ok = True
+        self.settings = dict(settings_mod.DEFAULTS)
+        self.settings_path = settings_mod.PATH
+        self.web_port = 8080
+        self.stream = None
+
+    # ---------------------------------------------------------------- global settings + audio input
+    def apply_settings(self, s: dict, reopen_audio=False):
+        """Apply global settings live. Returns the validated settings."""
+        s = settings_mod.validate(s)
+        old = getattr(self, "settings", {})
+        self.settings = s
+        self.analyzer.gain = s["gain"]
+        self.analyzer.gate_db = s["gate_db"]
+        self.engine.limits.update(strobe=s["strobe_limit"], master_max=s["master_max"])
+        self.engine.ov["mover_range"] = s["mover_range"]
+        if reopen_audio and s["audio_input"] != old.get("audio_input") and getattr(self, "audio_live", False):
+            self.open_input(s["audio_input"])
+        return s
+
+    @staticmethod
+    def list_inputs():
+        try:
+            import sounddevice as sd
+            default = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else None
+            return [{"name": d["name"], "channels": d["max_input_channels"], "default": i == default}
+                    for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] > 0]
+        except Exception:
+            return []
+
+    def open_input(self, name=None):
+        """Open (or switch to) an audio input by name. None = Serato Virtual Audio if present, else default."""
+        import sounddevice as sd
+        old = getattr(self, "stream", None)
+        if old is not None:
+            try:
+                old.stop()
+                old.close()
+            except Exception:
+                pass
+            self.stream = None
+        dev = None
+        devices = list(enumerate(sd.query_devices()))
+        if name:
+            dev = next((i for i, d in devices if d["name"] == name and d["max_input_channels"] > 0), None)
+            if dev is None:
+                print(f"Audio input '{name}' not found; using automatic choice")
+        if dev is None:
+            dev = next((i for i, d in devices if "serato" in d["name"].lower() and d["max_input_channels"] > 0), None)
+        self.stream = start_input(self.analyzer, dev)
+        self.input_name = sd.query_devices(dev, "input")["name"]
+        self.audio_live = True
+        self.engine.warning = "" if self.engine.warning.startswith("No audio input") else self.engine.warning
+        print(f"Listening to: {self.input_name}")
+        return self.input_name
 
     def apply_rig(self, doc: dict, save=True):
         """Validate a rig from Rig Studio, swap it in live, and save it to the show file."""
@@ -73,7 +129,9 @@ class Show:
         eng.positions = doc.get("positions", old.positions)
         eng.sfx = old.sfx
         eng.perf, eng.bump_until, eng.bo_level, eng.last_bpm = old.perf, old.bump_until, old.bo_level, old.last_bpm
-        self.doc = {**self.doc, **doc, "scenes": eng.scenes, "positions": eng.positions, "performance": eng.perf}
+        eng.sfx_cfg = old.sfx_cfg
+        self.doc = {**self.doc, **doc, "scenes": eng.scenes, "positions": eng.positions, "performance": eng.perf,
+                    "sfx_settings": eng.sfx_cfg}
         # blank channels that are no longer patched (sent by the output thread, never from here)
         self.frames = {uni: bytes(512) for uni in self.frames}
         self._out_ready.set()
@@ -102,6 +160,11 @@ class Show:
                 "label": f"{f.profile.manufacturer} {f.profile.name}" + (f" [{f.profile.mode}]" if f.profile.mode else ""),
                 "roles": [c.role for c in f.profile.channels], "mover": f.profile.is_mover,
                 "light": f.profile.is_light, "sfx": f.profile.sfx,
+                "kind": f.profile.kind, "beam_range": f.profile.beam_range, "pan_range": f.profile.pan_range,
+                "tilt_range": f.profile.tilt_range, "gobo": f.profile.gobo, "prism": f.profile.prism,
+                "zoom": bool(f.profile.zoom_range) or f.profile.has("zoom"),
+                "hung": f.hung, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
+                "pan_min": f.pan_min, "pan_max": f.pan_max, "tilt_min": f.tilt_min, "tilt_max": f.tilt_max,
             })
         out["scenes"] = self.engine.scenes
         out["positions"] = self.engine.positions
@@ -223,6 +286,16 @@ def control(show: Show, parts: list, value=None):
     if head == "haze":
         v = float(arg)
         return e.command("haze", v / 100 if v > 1 else v)
+    if head == "fan":
+        if str(arg).lower() == "auto":
+            return e.sfx_set({"fan": None})
+        v = float(arg)
+        return e.sfx_set({"fan": v / 100 if v > 1 else v})
+    if head == "foglevel":
+        v = float(arg)
+        return e.sfx_set({"fog_level": v / 100 if v > 1 else v})
+    if head == "fogtimer":
+        return e.sfx_set({"timer_on": onoff(e.sfx_cfg["timer_on"], arg)})
     if head == "bubbles":
         return e.command("bubbles", onoff(e.sfx["bubbles"], arg))
     if head == "autofog":
@@ -327,6 +400,17 @@ def osc_server(show: Show, port: int):
 LOOKS_JSON = json.dumps(lib.catalog()).encode()
 
 
+def settings_payload(show: Show) -> dict:
+    a = show.analyzer
+    return {"settings": show.settings, "inputs": show.list_inputs(), "input": getattr(show, "input_name", None),
+            "audio_live": getattr(show, "audio_live", False),
+            "output": show.output.name if show.output_ok else "DMX disconnected",
+            "level": round(a.level, 3), "rms_db": round(a.rms_db, 1), "bpm": round(a.bpm, 1),
+            "styles": list(STYLES), "version": updater.local_version(),
+            "history": show.engine.history[-12:], "url": f"http://{local_ip()}:{show.web_port}",
+            "osc_port": getattr(show, "osc_port", None), "show_file": show.show_path}
+
+
 def serve(show: Show, port: int):
     def page(name):
         with open(os.path.join(HERE, name), "rb") as f:
@@ -352,6 +436,13 @@ def serve(show: Show, port: int):
                 self._json(show.state())
             elif path == "/api/rig":
                 self._json(show.rig_doc())
+            elif path in ("/settings", "/settings/"):
+                self._send(200, page("settings.html"), CTYPES[".html"])
+            elif path == "/api/settings":
+                if "meter" in self.path:
+                    an = show.analyzer
+                    return self._json({"rms_db": round(an.rms_db, 1), "level": round(an.level, 3)})
+                self._json(settings_payload(show))
             elif path == "/api/update":
                 self._json(updater.check() if "check" in self.path else updater.status())
             elif path == "/api/looks":
@@ -360,7 +451,8 @@ def serve(show: Show, port: int):
                 self._json(scan_library(PROFILES))
             elif path == "/api/status":
                 self._json(status(show))
-            elif path.startswith("/api/") and path not in ("/api/rig", "/api/library", "/api/looks", "/api/update"):
+            elif path.startswith("/api/") and path not in ("/api/rig", "/api/library", "/api/looks", "/api/update",
+                                                           "/api/settings"):
                 # Companion / browser friendly: GET /api/cue/First%20dance, /api/fog/burst/3 ...
                 try:
                     q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -436,6 +528,21 @@ def serve(show: Show, port: int):
                         os._exit(0)
                     threading.Thread(target=_bye, daemon=True).start()
                     return self._json({"ok": True})
+                if path == "/api/settings":
+                    new = show.apply_settings({**show.settings, **d}, reopen_audio=True)
+                    settings_mod.save(new, show.settings_path)
+                    return self._json({"ok": True, **settings_payload(show)})
+                if path == "/api/dmx/reconnect":
+                    if hasattr(show.output, "reopen"):
+                        show.output.reopen()
+                        show.output_ok = True
+                    return self._json({"ok": True, "output": show.output.name})
+                if path == "/api/sfx":
+                    cfg = show.engine.sfx_set(d)
+                    show.doc["sfx_settings"] = cfg
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "cfg": cfg})
                 if path == "/api/perf":
                     perf = show.engine.command("perf", d)
                     show.doc["performance"] = perf
@@ -513,7 +620,7 @@ def main(argv=None):
     p.add_argument("--artnet-target", default="2.255.255.255")
     p.add_argument("--input", help="audio input device name or index (default system input)")
     p.add_argument("--wav", help="play a WAV file instead of live audio (testing)")
-    p.add_argument("--style", default="club", choices=list(STYLES))
+    p.add_argument("--style", default=None, choices=list(STYLES), help="starting vibe (default: Settings)")
     p.add_argument("--web-port", type=int, default=8080)
     p.add_argument("--osc-port", type=int, default=9000, help="OSC control port (Companion, QLab, TouchOSC)")
     p.add_argument("--list-inputs", action="store_true")
@@ -529,8 +636,9 @@ def main(argv=None):
         print(sd.query_devices())
         return
 
+    prefs = settings_mod.load()
     # updates install at launch only (never mid-show); no internet just skips this
-    if updater.enabled() and not a.wav and not a.list_inputs:
+    if updater.enabled() and prefs["auto_update"] and not a.wav and not a.list_inputs:
         st = updater.check(timeout=6)
         if st.get("available"):
             print(f"Updating LightPilot {st['version']} -> {st.get('remote_version')}...")
@@ -560,7 +668,10 @@ def main(argv=None):
     for f in fixtures:
         print(f"  {f.name:<14} U{f.universe} @{f.address:<3} {f.profile.describe()}")
     output = make_output(a.output, port=a.port, target=a.artnet_target)
-    show = Show(fixtures, output, a.style, show_path=a.patch)
+    style = a.style or (prefs["default_style"] if prefs["default_style"] in STYLES else "club")
+    show = Show(fixtures, output, style, show_path=a.patch)
+    show.web_port, show.osc_port = a.web_port, a.osc_port
+    show.apply_settings(prefs)
 
     link = LinkClock()
     if link.available():
@@ -593,29 +704,17 @@ def main(argv=None):
         if a.wav:
             play_wav(show, a.wav)
         else:
-            dev = a.input
-            if dev is not None and dev.isdigit():
-                dev = int(dev)
-            if dev is None:
-                # prefer Serato's virtual audio device when Serato is sharing its output
-                try:
-                    import sounddevice as sd
-                    for i, d in enumerate(sd.query_devices()):
-                        if "serato" in d["name"].lower() and d["max_input_channels"] > 0:
-                            dev = i
-                            print(f"Using Serato's audio: {d['name']}")
-                            break
-                    else:
-                        print("Serato Virtual Audio not found, using the default input (mic)")
-                except Exception:
-                    pass   # reported below when the input fails to open
+            dev = a.input or prefs["audio_input"]
             try:
-                stream = start_input(show.analyzer, dev)
+                if dev is not None and str(dev).isdigit():
+                    import sounddevice as sd
+                    dev = sd.query_devices(int(dev))["name"]
+                show.open_input(dev)
             except Exception as ex:
                 print(f"\nCould not open the audio input ({ex}).")
-                print("Check the input name with --list-inputs, or that Serato Virtual Audio is installed.")
+                print("Pick another input on the Settings page, or check that Serato Virtual Audio is installed.")
                 print("LightPilot keeps running: lights follow autopilot ambient looks and your phone controls.\n")
-                show.engine.warning = "No audio input: lights are running without music analysis"
+                show.engine.warning = "No audio input: lights are running without music analysis (see Settings)"
             else:
                 print("Listening… Ctrl+C to stop.")
             started = time.monotonic()
@@ -623,8 +722,8 @@ def main(argv=None):
                 time.sleep(1)
                 quiet = show.analyzer.t - show.analyzer.silent_since
                 if time.monotonic() - started > 20 and quiet > 20 and not show.engine.warning:
-                    msg = ("No audio detected for 20 s. Check the input, the Booth/Serato level, "
-                           "and that Terminal is allowed to use the microphone (System Settings, Privacy & Security, Microphone).")
+                    msg = ("No audio detected for 20 s. Check the input on the Settings page, the Booth/Serato level, "
+                           "and that LightPilot may use the microphone (System Settings, Privacy & Security, Microphone).")
                     print(msg)
                     show.engine.warning = "No audio detected: check the input and microphone permission"
                 elif quiet < 2 and show.engine.warning.startswith("No audio"):

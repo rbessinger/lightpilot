@@ -96,13 +96,20 @@
   .fxlist button.sel { background:var(--accent); border-color:var(--accent); }
   .fxlist button.sel small { color:#fff; }
   .fxlist button.cur:not(.sel) { border-color:var(--accent); }
+  .slrow { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .slrow > span { font-size:13px; color:var(--dim); width:120px; flex:none; }
+  .slrow input[type=range] { flex:1; }
+  button small.sub { display:block; font-size:10px; font-weight:500; color:var(--dim); margin-top:2px; }
+  button.on small.sub { color:#fff; }
+  .sel { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:0 8px; font-size:14px; font-weight:600; }
+  .mini { padding:8px 10px; font-size:11px; flex:none; }
   .pick { position:relative; border-radius:12px; border:2px solid var(--line); margin:0 !important; min-height:38px; }
   .pick.on { border-color:#fff; }
   .pick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
 </style>
 </head>
 <body>
-<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><a href="/rig">Rig Studio</a><span id="out" class="pill">…</span></div></div>
+<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><a href="/rig">Rig Studio</a><a href="/settings">&#9881; Settings</a><span id="out" class="pill">…</span></div></div>
 <div class="warn" id="warn"></div>
 <div class="stage" id="stage"></div>
 <div class="meta">
@@ -141,13 +148,32 @@
 </div>
 
 <div id="sfxBox" class="hidden">
-<h2>Effects</h2>
-<div class="grid" id="fogRow">
-  <button class="hold" data-hold="fog">FOG (hold)</button>
-  <button onclick="api('fog/burst/3')">FOG 3s</button>
-  <button id="autofog" onclick="api('autofog/toggle')">AUTO FOG</button>
+<h2 class="hrow">SFX <button class="gear" id="sfxGear">&#9881; Machine settings</button></h2>
+<div id="fogRow">
+  <div class="grid">
+    <button class="hold" data-hold="fog">FOG (hold)</button>
+    <button onclick="api('fog/burst/3')">FOG 3s</button>
+    <button id="autofog" onclick="api('autofog/toggle')">AUTO FOG<small class="sub">on drops</small></button>
+  </div>
+  <div class="slrow"><span>Fog output <b id="fogLvV">100</b>%</span><input type="range" id="fogLv" min="5" max="100" value="100"></div>
+  <div class="grid" style="margin-top:8px">
+    <button id="fogTimer">FOG TIMER<small class="sub" id="fogTimerSub">off</small></button>
+    <select id="tEvery" class="sel"><option value="1">every 1 min</option><option value="2">every 2 min</option><option value="3">every 3 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option><option value="15">every 15 min</option></select>
+    <select id="tSecs" class="sel"><option value="2">for 2 s</option><option value="3">for 3 s</option><option value="4">for 4 s</option><option value="6">for 6 s</option><option value="10">for 10 s</option></select>
+  </div>
 </div>
-<div id="hazeRow" style="margin-top:8px"><div class="row"><span style="font-size:13px;color:var(--dim);width:70px">Haze <b id="hazeV">0</b>%</span><input type="range" id="haze" min="0" max="100" value="0"></div></div>
+<div id="hazeRow" style="margin-top:8px">
+  <div class="slrow"><span>Haze <b id="hazeV">0</b>%</span><input type="range" id="haze" min="0" max="100" value="0"></div>
+</div>
+<div id="fanRow" style="margin-top:4px">
+  <div class="slrow"><span>Fan <b id="fanV">auto</b></span><input type="range" id="fan" min="0" max="100" value="0"><button class="mini" id="fanAuto">AUTO</button></div>
+</div>
+<div id="sfxSet" class="panel hidden">
+  <p class="note">Auto fog fires a burst when the beat drops. The timer keeps a light, steady fog going all night. Fan "auto" runs the hazer's fan with the haze level.</p>
+  <div class="slrow"><span>Auto fog burst <b id="afSecsV">3</b> s</span><input type="range" id="afSecs" min="1" max="10" step="0.5" value="3"></div>
+  <div class="slrow"><span>At most every <b id="afGapV">60</b> s</span><input type="range" id="afGap" min="15" max="300" step="15" value="60"></div>
+  <button class="done" id="sfxDone">Done</button>
+</div>
 <div class="grid" id="bubRow" style="margin-top:8px"><button id="bub" onclick="api('bubbles/toggle')">BUBBLES</button></div>
 <div id="sparkRow" style="margin-top:8px">
   <div class="grid">
@@ -203,11 +229,7 @@
 <h2>Manual color (turns autopilot off)</h2>
 <div class="grid4" id="manual"></div>
 
-<h2>Input gain</h2>
-<input type="range" id="gain" min="10" max="400" value="100">
-
-<h2>Recent sections</h2>
-<div class="hist" id="hist"></div>
+<p class="note" style="margin-top:18px">Audio input, levels, strobe safety, brightness ceiling and DMX reconnect are on the <a href="/settings" style="color:var(--text)">Settings</a> page.</p>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -281,6 +303,21 @@ document.querySelectorAll('[data-toggle]').forEach(b => {
 $('master').oninput = e => cmd('master', e.target.value / 100);
 $('haze').oninput = e => { $('hazeV').textContent = e.target.value; api('haze/' + e.target.value); };
 $('sh').oninput = e => api('sparks/height/' + e.target.value);
+async function sfx(patch) { await fetch('/api/sfx', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)}); }
+$('fogLv').oninput = e => { $('fogLvV').textContent = e.target.value; };
+$('fogLv').onchange = e => sfx({fog_level: e.target.value / 100});
+$('fogTimer').onclick = () => sfx({timer_on: !(S && S.sfx.cfg.timer_on), timer_every: +$('tEvery').value, timer_secs: +$('tSecs').value});
+$('tEvery').onchange = () => sfx({timer_every: +$('tEvery').value});
+$('tSecs').onchange = () => sfx({timer_secs: +$('tSecs').value});
+$('fan').oninput = e => { $('fanV').textContent = e.target.value + '%'; };
+$('fan').onchange = e => sfx({fan: e.target.value / 100});
+$('fanAuto').onclick = () => sfx({fan: 'auto'});
+$('afSecs').oninput = e => { $('afSecsV').textContent = e.target.value; };
+$('afSecs').onchange = e => sfx({auto_fog_secs: +e.target.value});
+$('afGap').oninput = e => { $('afGapV').textContent = e.target.value; };
+$('afGap').onchange = e => sfx({auto_fog_gap: +e.target.value});
+$('sfxGear').onclick = () => $('sfxSet').classList.toggle('hidden');
+$('sfxDone').onclick = () => $('sfxSet').classList.add('hidden');
 $('arm').onclick = () => api(S && S.sfx.sparks_armed ? 'sparks/disarm' : 'sparks/arm');
 (() => { const b = $('fire');
   const on = e => { e.preventDefault(); if (!b.disabled) api('sparks/hold/on'); };
@@ -288,7 +325,7 @@ $('arm').onclick = () => api(S && S.sfx.sparks_armed ? 'sparks/disarm' : 'sparks
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
   b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); })();
 let cueKey = '', posKey = '';
-$('gain').oninput = e => cmd('gain', e.target.value / 100);
+
 
 function build(s) {
   $('stage').innerHTML = s.cells.map((_, i) => `<div class="lamp" id="l${i}"></div>`).join('');
@@ -420,6 +457,18 @@ async function poll() {
     $('fogRow').classList.toggle('hidden', !m.includes('fog'));
     $('hazeRow').classList.toggle('hidden', !m.includes('haze'));
     $('bubRow').classList.toggle('hidden', !m.includes('bubbles'));
+    $('fanRow').classList.toggle('hidden', !m.includes('fan'));
+    const cfg = S.sfx.cfg || {};
+    const busy = el => document.activeElement === el;
+    if (!busy($('fogLv'))) { $('fogLv').value = Math.round(cfg.fog_level * 100); $('fogLvV').textContent = $('fogLv').value; }
+    $('fogTimer').classList.toggle('on', !!cfg.timer_on);
+    $('fogTimerSub').textContent = cfg.timer_on ? (S.sfx.next_timed_fog != null ? `next in ${Math.floor(S.sfx.next_timed_fog / 60)}:${String(S.sfx.next_timed_fog % 60).padStart(2, '0')}` : 'on') : 'off';
+    if (!busy($('tEvery'))) $('tEvery').value = String(cfg.timer_every);
+    if (!busy($('tSecs'))) $('tSecs').value = String(cfg.timer_secs);
+    if (!busy($('fan'))) { $('fan').value = Math.round((S.sfx.fan || 0) * 100); $('fanV').textContent = cfg.fan == null ? 'auto' : $('fan').value + '%'; }
+    $('fanAuto').classList.toggle('on', cfg.fan == null);
+    if (!busy($('afSecs'))) { $('afSecs').value = cfg.auto_fog_secs; $('afSecsV').textContent = cfg.auto_fog_secs; }
+    if (!busy($('afGap'))) { $('afGap').value = cfg.auto_fog_gap; $('afGapV').textContent = cfg.auto_fog_gap; }
     $('sparkRow').classList.toggle('hidden', !m.includes('sparks'));
     $('autofog').classList.toggle('on', S.sfx.auto_fog);
     $('bub').classList.toggle('on', S.sfx.bubbles);
@@ -428,7 +477,7 @@ async function poll() {
     ['fire', 'fire3'].forEach(id => { $(id).disabled = !S.sfx.sparks_armed; $(id).classList.toggle('ready', S.sfx.sparks_armed); });
     if (document.activeElement !== $('haze')) { $('haze').value = Math.round(S.sfx.haze * 100); $('hazeV').textContent = $('haze').value; }
     if (S.warning) { $('warn').style.display = 'block'; $('warn').textContent = S.warning; }
-    $('hist').innerHTML = S.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>');
+
   } catch (e) { $('out').textContent = 'disconnected'; }
   setTimeout(poll, 70);
 }

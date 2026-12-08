@@ -43,6 +43,17 @@ def valid_fx_color(c):
     return isinstance(c, str) and len(c) == 7 and c[0] == "#" and all(ch in "0123456789abcdefABCDEF" for ch in c[1:])
 
 
+# Effects-machine settings. Fog output and fan speed are 0..1 of the machine's range.
+SFX_DEFAULTS = {
+    "fog_level": 1.0,          # how hard the fogger pumps when it fires
+    "auto_fog_secs": 3.0,      # auto fog: burst length on each drop
+    "auto_fog_gap": 60.0,      # auto fog: at least this many seconds between bursts
+    "timer_on": False,         # timed fog: a burst every few minutes, all night
+    "timer_every": 5.0,        # minutes
+    "timer_secs": 4.0,         # seconds
+    "fan": None,               # hazer / fan machine speed; None = follow the haze level
+}
+
 STROBE_RATES = {"1/4": 1, "1/8": 2, "1/16": 4, "1/32": 8}   # flashes per beat when beat-synced
 
 STYLES = {
@@ -91,7 +102,9 @@ class Engine:
         # effects machines. Cold sparks need ARM then FIRE and never fire from autopilot.
         self.sfx = dict(fog_hold=False, fog_until=0.0, haze=0.0, bubbles=False,
                         sparks_armed_until=0.0, sparks_until=0.0, sparks_hold=False,
-                        sparks_height=0.8, auto_fog=False, last_auto_fog=-999.0)
+                        sparks_height=0.8, auto_fog=False, last_auto_fog=-999.0, next_timed_fog=0.0)
+        # effects-machine settings (saved in the show file; see sfx_set)
+        self.sfx_cfg = copy.deepcopy(SFX_DEFAULTS)
         self.positions = []          # [{"name", "pan_tilt": {fixture: {"pan", "tilt"}}}]
         self.cue_index = -1
         self.trans_from = None       # looks captured when a cue starts/ends, for fades
@@ -123,6 +136,7 @@ class Engine:
                        master=1.0, manual_color=hx("ff5a00"), fog=False,
                        scene=None, identify=None, position=None, mover_range=0.6)
         self.perf = copy.deepcopy(PERF_DEFAULTS)
+        self.limits = {"strobe": "full", "master_max": 1.0}   # from Settings
         self.bump_until = {}         # perf button -> monotonic time its bump ends
         self.fx_view = {"blinder": False, "strobe": None}
         self.bo_level = 0.0          # 0 = lights up, 1 = fully blacked out (fades with perf.blackout.fade)
@@ -132,6 +146,14 @@ class Engine:
         self.programmer = {}         # live edits from Rig Studio: {fixture_name: {"color", "intensity"}}
         self.prev_t = 0.0
         self.history = []            # recent section changes for the UI
+
+    # ---------------------------------------------------------------- safety limits
+    def style_now(self):
+        """The vibe's settings with the global strobe limit applied."""
+        st = dict(STYLES[self.style])
+        if self.limits["strobe"] != "full":
+            st.update(drop_strobe=0, build_strobe=False)
+        return st
 
     # ---------------------------------------------------------------- groups
     def _build_groups(self):
@@ -177,8 +199,8 @@ class Engine:
             self.history = self.history[-12:]
             if name == "drop":
                 now = time.monotonic()
-                if self.sfx["auto_fog"] and now - self.sfx["last_auto_fog"] > 60:
-                    self.sfx["fog_until"] = max(self.sfx["fog_until"], now + 3)
+                if self.sfx["auto_fog"] and now - self.sfx["last_auto_fog"] > self.sfx_cfg["auto_fog_gap"]:
+                    self.sfx["fog_until"] = max(self.sfx["fog_until"], now + self.sfx_cfg["auto_fog_secs"])
                     self.sfx["last_auto_fog"] = now
                 self._new_palette(a, force=True)
             if name == "ambient" or (name == "groove" and self.history[-2:-1] and self.history[-2][1] in ("silence", "ambient")):
@@ -237,7 +259,7 @@ class Engine:
     def _new_effect(self, a, force=False):
         """Pick an effect per group (contrasting patterns) and a movement for the moving heads."""
         sec = self.section if self.section in lib.SECTION_ENERGY["club"] else "groove"
-        st = STYLES[self.style]
+        st = self.style_now()
         used = []
         for g, grp in enumerate(self.groups):
             if self.effect_lock:
@@ -261,7 +283,7 @@ class Engine:
             return self._render(a)
 
     def _render(self, a):
-        st = STYLES[self.style]
+        st = self.style_now()
         self.last_beat = a["beat"]
         if self.ov["autopilot"]:
             self._decide(a)
@@ -329,6 +351,9 @@ class Engine:
                                                   beat * sp, rng_ * (0.5 if sec in ("ambient", "breakdown") else 1.0))
             else:
                 L.pan, L.tilt = 0.5, 0.62
+            # autopilot moves inside the fixture's position limits (cues/positions are clamped at output)
+            L.pan = f.pan_min + L.pan * (f.pan_max - f.pan_min)
+            L.tilt = f.tilt_min + L.tilt * (f.tilt_max - f.tilt_min)
 
         # cue playback, position presets and the live programmer sit on top of autopilot
         overlay, pos_overlay = {}, {}
@@ -394,9 +419,11 @@ class Engine:
             col = self._fx_rgb(pb["color"])
             for L in looks:
                 L.rgb, L.intensity, L.strobe = (col or L.rgb), pb["level"], 0.0
-        if self.ov["strobe"]:
+        if self.ov["strobe"] and self.limits["strobe"] != "off":
             ps = self.perf["strobe"]
             div = STROBE_RATES.get(ps["rate"])
+            if self.limits["strobe"] == "gentle" and div:
+                div = min(div, 2)
             gate = 1.0 if div is None else (1.0 if (beat * div) % 1.0 < 0.5 else 0.0)
             col = self._fx_rgb(ps["color"])
             for L in looks:
@@ -417,9 +444,12 @@ class Engine:
         else:
             step = dt / fade
             self.bo_level = min(target, self.bo_level + step) if target > self.bo_level else max(target, self.bo_level - step)
-        m = self.ov["master"] * (1.0 - self.bo_level)
+        m = self.ov["master"] * self.limits["master_max"] * (1.0 - self.bo_level)
+        cap = {"off": 0.0, "gentle": 0.35}.get(self.limits["strobe"])
         for L in looks:
             L.intensity = max(0.0, min(1.0, L.intensity * m))
+            if cap is not None:
+                L.strobe = min(L.strobe, cap)
         return looks
 
     def _fx_rgb(self, c):
@@ -472,6 +502,8 @@ class Engine:
         shift = max(1, len(pal) // ng) if ng > 1 else 0
         for g, grp in enumerate(self.groups):
             eff = lib.EFFECTS.get(self.group_fx[g] if g < len(self.group_fx) else "pulse", lib.EFFECTS["pulse"])
+            if self.limits["strobe"] == "off" and eff["pattern"] in ("pop", "lightning"):
+                eff = lib.EFFECTS["sparkle.beat"]       # no flashing effects when strobing is off
             cells = grp["cells"]
             n = len(cells)
             for k, idx in enumerate(cells):
@@ -519,16 +551,33 @@ class Engine:
     def sparks_armed(self):
         return time.monotonic() < self.sfx["sparks_armed_until"]
 
+    def sfx_set(self, d: dict):
+        """Update effects-machine settings (validated)."""
+        c = self.sfx_cfg
+        for k, lo, hi in (("fog_level", 0.05, 1.0), ("auto_fog_secs", 0.5, 30), ("auto_fog_gap", 10, 900),
+                          ("timer_every", 0.5, 60), ("timer_secs", 0.5, 30)):
+            if k in d and d[k] is not None:
+                c[k] = max(lo, min(hi, float(d[k])))
+        if "timer_on" in d:
+            c["timer_on"] = bool(d["timer_on"])
+            self.sfx["next_timed_fog"] = time.monotonic() + 2 if c["timer_on"] else 0.0
+        if "fan" in d:
+            c["fan"] = None if d["fan"] in (None, "auto") else max(0.0, min(1.0, float(d["fan"])))
+        return c
+
     def sfx_levels(self) -> dict:
         now = time.monotonic()
         sx = self.sfx
+        if self.sfx_cfg["timer_on"] and now >= sx["next_timed_fog"] and not self.ov["blackout"]:
+            sx["fog_until"] = max(sx["fog_until"], now + self.sfx_cfg["timer_secs"])
+            sx["next_timed_fog"] = now + self.sfx_cfg["timer_every"] * 60
         armed = now < sx["sparks_armed_until"]
         if not armed:
             sx["sparks_hold"] = False
         sparks = armed and (sx["sparks_hold"] or now < sx["sparks_until"]) and not self.ov["blackout"]
         return {
-            "fog": 1.0 if (sx["fog_hold"] or now < sx["fog_until"]) else 0.0,
-            "haze": sx["haze"], "fan": sx["haze"],
+            "fog": self.sfx_cfg["fog_level"] if (sx["fog_hold"] or now < sx["fog_until"]) else 0.0,
+            "haze": sx["haze"], "fan": sx["haze"] if self.sfx_cfg["fan"] is None else self.sfx_cfg["fan"],
             "bubbles": 1.0 if sx["bubbles"] else 0.0,
             "sparks": 1.0 if sparks else 0.0,
             "sparks_height": sx["sparks_height"],
@@ -541,6 +590,8 @@ class Engine:
                 "bubbles": self.sfx["bubbles"], "sparks_armed": self.sparks_armed(),
                 "sparks_armed_left": max(0, int(self.sfx["sparks_armed_until"] - now)),
                 "sparks_firing": lv["sparks"] > 0, "auto_fog": self.sfx["auto_fog"],
+                "fan": lv["fan"], "cfg": self.sfx_cfg,
+                "next_timed_fog": max(0, int(self.sfx["next_timed_fog"] - now)) if self.sfx_cfg["timer_on"] else None,
                 "machines": sorted({r for f in self.sfx_fixtures for r in f.profile.sfx})}
 
     # ---------------------------------------------------------------- commands
