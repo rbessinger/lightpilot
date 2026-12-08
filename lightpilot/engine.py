@@ -72,6 +72,9 @@ class CellLook:
     strobe: float = 0.0          # 0 = off, 0..1 = strobe speed
     pan: float = 0.5
     tilt: float = 0.5
+    zoom: float | None = None    # 0 = widest, 1 = tightest (None: leave the fixture's set beam angle)
+    gobo: int = -1               # -1 = open, n = n-th gobo
+    prism: bool = False
 
 
 def lerp(a, b, t):
@@ -124,6 +127,7 @@ class Engine:
         self.effects = list(lib.LEGACY_EFFECTS)      # short names kept for old buttons; any library id works
         self.palette_pool = None     # limit autopilot palettes to one category (e.g. "wedding")
         self.movement = "figure8.spread.4"
+        self.beam_look = {"zoom": 0.3, "gobo": -1, "prism": False}   # zoom / gobo / prism for movers
         self.movement_lock = None
         self._build_groups()
         self.last_effect_change = 0
@@ -271,11 +275,29 @@ class Engine:
             used.append(lib.EFFECTS[eid]["pattern"])
         if self.group_fx:
             self.effect = self.group_fx[0]
+        self._new_beam_look(sec)
         if self.movement_lock:
             self.movement = self.movement_lock
         else:
             self.movement = lib.pick_movement(self.rng, self.section, avoid=self.movement)
         self.last_effect_change = int(a["beat"])
+
+    def _new_beam_look(self, sec):
+        """Washes stay wide and open in calm parts; spots throw gobos in the groove; drops go tight,
+        with a prism now and then. Gentle vibes never go fully tight or use the prism."""
+        r = self.rng
+        gentle = self.style in ("chill", "wedding")
+        if sec in ("ambient", "breakdown", "silence"):
+            look = {"zoom": 0.1, "gobo": -1, "prism": False}
+        elif sec == "build":
+            look = {"zoom": 0.2, "gobo": -1, "prism": False}          # tightens as the build goes on
+        elif sec == "drop":
+            look = {"zoom": 0.6 if gentle else 1.0, "gobo": r.randint(0, 7) if r.random() < 0.6 else -1,
+                    "prism": (not gentle) and r.random() < 0.5}
+        else:   # groove
+            look = {"zoom": r.uniform(0.25, 0.55), "gobo": r.randint(0, 7) if r.random() < 0.5 else -1,
+                    "prism": (not gentle) and r.random() < 0.15}
+        self.beam_look = look
 
     # ---------------------------------------------------------------- render
     def render(self, a) -> list[CellLook]:
@@ -351,6 +373,11 @@ class Engine:
                                                   beat * sp, rng_ * (0.5 if sec in ("ambient", "breakdown") else 1.0))
             else:
                 L.pan, L.tilt = 0.5, 0.62
+            # zoom / gobo / prism follow the music
+            if f.auto_beam and (f.profile.has("zoom") or f.profile.has("gobo") or f.profile.has("prism")):
+                bl = self.beam_look
+                L.zoom = min(1.0, 0.2 + max(0.0, beats_in) / 32) if sec == "build" else bl["zoom"]
+                L.gobo, L.prism = bl["gobo"], bl["prism"]
             # autopilot moves inside the fixture's position limits (cues/positions are clamped at output)
             L.pan = f.pan_min + L.pan * (f.pan_max - f.pan_min)
             L.tilt = f.tilt_min + L.tilt * (f.tilt_max - f.tilt_min)

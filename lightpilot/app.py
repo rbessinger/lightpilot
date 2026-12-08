@@ -24,6 +24,7 @@ from .audio import Analyzer, LinkClock, start_input
 from . import library as lib
 from . import updater
 from . import settings as settings_mod
+from . import serato
 from .engine import Engine, PALETTES, STYLES
 from .fixtures import load_patch, fixtures_from_dict, scan_library
 from .output import build_frames, make_output
@@ -61,6 +62,9 @@ class Show:
         self.settings_path = settings_mod.PATH
         self.web_port = 8080
         self.stream = None
+        self.raw = {}                 # channel tester: {(universe, 0-based address): value}
+        self.now = None               # the track on air in Serato
+        self.song_cues_fired = set()
 
     # ---------------------------------------------------------------- global settings + audio input
     def apply_settings(self, s: dict, reopen_audio=False):
@@ -72,9 +76,39 @@ class Show:
         self.analyzer.gate_db = s["gate_db"]
         self.engine.limits.update(strobe=s["strobe_limit"], master_max=s["master_max"])
         self.engine.ov["mover_range"] = s["mover_range"]
+        w = getattr(self, "serato", None)
+        if old and s["serato"] != old.get("serato"):
+            if s["serato"] and not (w and w.running):
+                self.serato = serato.SeratoWatcher(self.on_track)
+                self.serato.start()
+            elif not s["serato"] and w:
+                w.running = False
+                self.now = None
+                self.analyzer.bpm_hint = None
         if reopen_audio and s["audio_input"] != old.get("audio_input") and getattr(self, "audio_live", False):
             self.open_input(s["audio_input"])
         return s
+
+    def on_track(self, t: dict):
+        """Serato put a new track on air."""
+        self.now = {k: t.get(k) for k in ("title", "artist", "genre", "bpm", "key", "deck", "row")}
+        bpm = t.get("bpm")
+        self.analyzer.bpm_hint = float(bpm) if bpm else None
+        s = self.settings
+        if s.get("genre_vibe"):
+            base = s["default_style"] if s["default_style"] in STYLES else "club"
+            v = serato.vibe_for(t.get("genre"), bpm, base)
+            if v != self.engine.style:
+                self.engine.command("style", v)
+        # cues that wait for a song (run of show): fire once per play
+        title = f'{t.get("artist", "")} - {t.get("title", "")}'.lower()
+        for cue in self.engine.scenes:
+            want = (cue.get("song") or "").strip().lower()
+            fired = (cue["name"], t.get("row"))
+            if want and want in title and fired not in self.song_cues_fired:
+                self.song_cues_fired.add(fired)
+                self.engine.command("cue", cue["name"])
+        print(f"Now playing: {t.get('artist', '?')} - {t.get('title', '?')} ({t.get('genre', '')}, {bpm or '?'} BPM)")
 
     @staticmethod
     def list_inputs():
@@ -163,7 +197,7 @@ class Show:
                 "kind": f.profile.kind, "beam_range": f.profile.beam_range, "pan_range": f.profile.pan_range,
                 "tilt_range": f.profile.tilt_range, "gobo": f.profile.gobo, "prism": f.profile.prism,
                 "zoom": bool(f.profile.zoom_range) or f.profile.has("zoom"),
-                "hung": f.hung, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
+                "hung": f.hung, "auto_beam": f.auto_beam, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
                 "pan_min": f.pan_min, "pan_max": f.pan_max, "tilt_min": f.tilt_min, "tilt_max": f.tilt_max,
             })
         out["scenes"] = self.engine.scenes
@@ -174,8 +208,11 @@ class Show:
         with self.analyzer.lock:
             snap = self.analyzer.snapshot()
         self.looks = self.engine.render(snap)
-        self.frames = build_frames(self.fixtures, self.engine.cells, self.looks, time.monotonic() - self.t0,
-                                   self.engine.sfx_levels())
+        frames = build_frames(self.fixtures, self.engine.cells, self.looks, time.monotonic() - self.t0,
+                              self.engine.sfx_levels())
+        for (uni, addr), v in list(self.raw.items()):      # channel tester (load-in check) wins over everything
+            frames.setdefault(uni, bytearray(512))[addr] = v
+        self.frames = frames
         self._out_ready.set()
         self.snap = snap
 
@@ -226,13 +263,16 @@ class Show:
             r, g, b = (max(0, min(255, int(c * L.intensity * 255))) for c in L.rgb)
             cells.append(f"#{r:02x}{g:02x}{b:02x}")
         s = getattr(self, "snap", {})
-        per_fx, pt = {}, {}
+        per_fx, pt, beam = {}, {}, {}
         for (f, _c), col, L in zip(e.cells, cells, self.looks):
             per_fx.setdefault(f.name, []).append(col)
             if f.profile.is_mover:
                 pt[f.name] = [round(L.pan, 3), round(L.tilt, 3)]
+            if L.zoom is not None and f.name not in beam:
+                beam[f.name] = [round(L.zoom, 2), L.gobo, L.prism]
         return {
-            "fixtures": per_fx, "pan_tilt": pt, "scenes": [x["name"] for x in e.scenes], "scene": e.ov.get("scene"),
+            "fixtures": per_fx, "pan_tilt": pt, "beam": beam, "scenes": [x["name"] for x in e.scenes], "scene": e.ov.get("scene"),
+            "run": [{"name": x["name"], "note": x.get("note", ""), "song": x.get("song", "")} for x in e.scenes],
             "identify": e.ov.get("identify"), "programmer": e.programmer,
             "positions": [x["name"] for x in e.positions], "position": e.ov.get("position"),
             "cue_index": e.cue_index, "sfx": e.sfx_status(), "warning": e.warning,
@@ -240,7 +280,8 @@ class Show:
             "palette_lock": e.palette_lock, "effect_lock": e.effect_lock, "style": e.style,
             "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
-            "perf": e.perf, "fx_view": e.fx_view, "history": e.history, "output": self.output.name if self.output_ok else "DMX disconnected",
+            "perf": e.perf, "fx_view": e.fx_view, "history": e.history, "raw_channels": len(self.raw),
+            "now_playing": self.now, "genre_vibe": self.settings.get("genre_vibe", False), "output": self.output.name if self.output_ok else "DMX disconnected",
             "styles": list(STYLES), "effects": e.effects,
             "palette_name": lib.PALETTES[e.palette]["name"],
             "palette_colors": [lib.to_hex(c) for c in lib.PALETTES[e.palette]["colors"]],
@@ -463,6 +504,8 @@ def serve(show: Show, port: int):
             elif path in ("/start", "/start/"):
                 self._send(200, page("start.html").replace(b"{{URL}}", f"http://{local_ip()}:{self.server.server_address[1]}".encode()),
                            CTYPES[".html"])
+            elif path in ("/show", "/show/", "/mc", "/mc/"):
+                self._send(200, page("show.html"), CTYPES[".html"])
             elif path in ("/both", "/both/"):
                 self._send(200, page("both.html"), CTYPES[".html"])
             elif path in ("/rig", "/rig/"):
@@ -503,6 +546,11 @@ def serve(show: Show, port: int):
                         if d.get("sfx"):
                             cue["sfx"] = d["sfx"]
                         old = [i for i, x in enumerate(show.engine.scenes) if x["name"] == name]
+                        prev = show.engine.scenes[old[0]] if old else {}
+                        for k in ("note", "song"):        # run-of-show notes survive re-recording a cue
+                            v = d.get(k, prev.get(k))
+                            if v:
+                                cue[k] = v
                         if old:
                             scenes.insert(old[0], cue)       # keep its place in the cue list
                         else:
@@ -532,6 +580,18 @@ def serve(show: Show, port: int):
                     new = show.apply_settings({**show.settings, **d}, reopen_audio=True)
                     settings_mod.save(new, show.settings_path)
                     return self._json({"ok": True, **settings_payload(show)})
+                if path == "/api/test/raw":
+                    if d.get("clear"):
+                        show.raw.clear()
+                    else:
+                        uni, addr, val = int(d["universe"]), int(d["address"]), int(d.get("value", 0))
+                        if not (0 <= uni < 64 and 1 <= addr <= 512 and 0 <= val <= 255):
+                            raise ValueError("universe 1-64, address 1-512, value 0-255")
+                        if d.get("release"):
+                            show.raw.pop((uni, addr - 1), None)
+                        else:
+                            show.raw[(uni, addr - 1)] = val
+                    return self._json({"ok": True, "raw": len(show.raw)})
                 if path == "/api/dmx/reconnect":
                     if hasattr(show.output, "reopen"):
                         show.output.reopen()
@@ -549,6 +609,21 @@ def serve(show: Show, port: int):
                     if show.show_path:
                         show.save()
                     return self._json({"ok": True, "perf": perf})
+                if path == "/api/scene/meta":
+                    cue = next((x for x in show.engine.scenes if x["name"] == d.get("name")), None)
+                    if cue is None:
+                        raise ValueError(f"no cue named {d.get('name')!r}")
+                    for k in ("note", "song"):
+                        if k in d:
+                            v = str(d[k] or "").strip()[:300]
+                            if v:
+                                cue[k] = v
+                            else:
+                                cue.pop(k, None)
+                    show.doc["scenes"] = show.engine.scenes
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "cue": cue})
                 if path == "/api/position":
                     name = (d.get("name") or "").strip()
                     if not name:
@@ -568,6 +643,14 @@ def serve(show: Show, port: int):
                 if path.startswith("/api/"):
                     control(show, path[len("/api/"):].split("/"), d.get("value"))
                     return self._json({"ok": True, **status(show)})
+                if d.get("action") == "style" and show.settings.get("genre_vibe"):
+                    # picking a vibe by hand turns "vibe follows the song" off
+                    show.apply_settings({**show.settings, "genre_vibe": False})
+                    settings_mod.save(show.settings, show.settings_path)
+                if d.get("action") == "genre_vibe":
+                    show.apply_settings({**show.settings, "genre_vibe": bool(d.get("value"))})
+                    settings_mod.save(show.settings, show.settings_path)
+                    return self._json({"ok": True})
                 if d.get("action") == "gain":
                     show.analyzer.gain = float(d["value"])
                 else:
@@ -697,6 +780,12 @@ def main(argv=None):
     print(f"Companion / Stream Deck: HTTP GET http://{local_ip()}:{a.web_port}/api/go  ...  or OSC to port {a.osc_port}\n")
 
     threading.Thread(target=show.loop, daemon=True).start()
+    if prefs.get("serato") and not a.wav:
+        show.serato = serato.SeratoWatcher(show.on_track)
+        if show.serato.start():
+            print("Serato: following the history log for what's playing")
+        else:
+            print("Serato: no history folder on this Mac (Serato not installed here), skipping")
     if a.open:
         import webbrowser
         webbrowser.open(f"http://127.0.0.1:{a.web_port}/start")

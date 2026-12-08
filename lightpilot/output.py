@@ -98,16 +98,28 @@ def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | N
                 else:   # haze, fan, sparks_height: proportional
                     frame[addr] = max(0, min(255, int(round(lvl * ch.on_value))))
                 continue
-            if ch.role == "zoom":
-                z = zoom_value(f)
-                frame[addr] = ch.default if z is None else z
-                continue
             entry = cell_vals.get(ch.cell) or cell_vals.get(0)
+            if ch.role == "zoom":
+                L0 = entry[0] if entry else None
+                if L0 is not None and L0.zoom is not None and prof.zoom_dir:
+                    t = L0.zoom if prof.zoom_dir > 0 else 1.0 - L0.zoom
+                    frame[addr] = max(0, min(255, int(round(t * 255))))
+                else:
+                    z = zoom_value(f)
+                    frame[addr] = ch.default if z is None else z
+                continue
             if entry is None:
                 frame[addr] = ch.default
                 continue
             L, inten, col = entry
             role = ch.role
+            if role == "gobo":
+                gobos = [v for v, k in ch.presets if k == "gobo"]
+                frame[addr] = gobos[L.gobo % len(gobos)] if (L.gobo >= 0 and gobos) else ch.default
+                continue
+            if role == "prism":
+                frame[addr] = ch.on_value if L.prism else ch.off
+                continue
             if role in COLOR_ROLES:
                 v = col.get(role, 0.0)
             elif role == "dimmer":

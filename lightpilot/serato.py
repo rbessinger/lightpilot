@@ -1,0 +1,161 @@
+"""What's playing in Serato DJ, from its local history (no plugins, no Serato settings to change).
+
+Serato writes every session to ~/Music/_Serato_/History/Sessions/<n>.session as it plays. The file is
+a list of chunks: a 4-byte tag, a 4-byte big-endian length, then data. Each track is an 'oent' chunk
+holding one 'adat' chunk, which is a list of fields: 4-byte field id, 4-byte length, value. Strings are
+UTF-16 big-endian, numbers are 4-byte big-endian integers. Serato appends updated copies of a track's
+entry (same row id) as it is loaded, played and ejected, so entries are merged by row.
+
+Field ids (from SSLScrobbler's SSLTrackAdat.xoup by Ben XO, MIT license):
+  1 row, 2 full path, 6 title, 7 artist, 8 album, 9 genre, 15 bpm, 28 start time, 29 end time,
+  31 deck, 45 play time, 50 played, 51 key, 53 updated at, 70 ejected
+"""
+from __future__ import annotations
+
+import glob
+import os
+import struct
+import threading
+import time
+
+SESSIONS = os.path.expanduser("~/Music/_Serato_/History/Sessions")
+STRING_FIELDS = {2: "path", 3: "location", 4: "filename", 6: "title", 7: "artist", 8: "album", 9: "genre",
+                 10: "length", 17: "comments", 19: "grouping", 20: "remixer", 21: "label", 22: "composer",
+                 23: "year", 51: "key", 63: "player"}
+INT_FIELDS = {1: "row", 15: "bpm", 28: "start", 29: "end", 31: "deck", 45: "playtime", 48: "session",
+              50: "played", 53: "updated", 70: "ejected"}
+
+
+def _chunks(buf: bytes, off: int = 0, end: int | None = None):
+    end = len(buf) if end is None else end
+    while off + 8 <= end:
+        tag = buf[off:off + 4]
+        (n,) = struct.unpack(">I", buf[off + 4:off + 8])
+        if off + 8 + n > end:
+            return                      # partly written (Serato is mid-write): ignore the tail
+        yield tag, buf[off + 8:off + 8 + n]
+        off += 8 + n
+
+
+def _adat(data: bytes) -> dict:
+    out, off = {}, 0
+    while off + 8 <= len(data):
+        fid, n = struct.unpack(">II", data[off:off + 8])
+        val = data[off + 8:off + 8 + n]
+        off += 8 + n
+        if fid in STRING_FIELDS:
+            out[STRING_FIELDS[fid]] = val.decode("utf-16-be", "ignore").rstrip("\x00").strip()
+        elif fid in INT_FIELDS and len(val) == 4:
+            out[INT_FIELDS[fid]] = struct.unpack(">I", val)[0]
+        elif fid in INT_FIELDS and len(val) == 1:
+            out[INT_FIELDS[fid]] = val[0]
+    return out
+
+
+def parse_session(buf: bytes) -> list[dict]:
+    """All tracks in a session, merged by row, in the order they first appeared."""
+    rows, order = {}, []
+    for tag, data in _chunks(buf):
+        if tag != b"oent":
+            continue
+        for t2, d2 in _chunks(data):
+            if t2 != b"adat":
+                continue
+            e = _adat(d2)
+            key = e.get("row", len(order) + 100000)
+            if key not in rows:
+                rows[key] = {}
+                order.append(key)
+            rows[key].update({k: v for k, v in e.items() if v not in ("", None)})
+    return [rows[k] for k in order]
+
+
+def now_playing(tracks: list[dict]) -> dict | None:
+    """The track that's on air: started, not finished or ejected; the newest one when two are mixing."""
+    live = [t for t in tracks if t.get("start") and not t.get("end") and not t.get("ejected")]
+    played = [t for t in live if t.get("played")]
+    pool = played or live
+    if pool:
+        return max(pool, key=lambda t: t.get("start", 0))
+    done = [t for t in tracks if t.get("played")]
+    return done[-1] if done else None
+
+
+def latest_session(folder: str = SESSIONS) -> str | None:
+    files = glob.glob(os.path.join(folder, "*.session"))
+    return max(files, key=os.path.getmtime) if files else None
+
+
+# ------------------------------------------------------------------ genre -> vibe
+_PEAK = ("edm", "house", "techno", "trance", "dubstep", "drum", "dnb", "d&b", "bass", "hardstyle", "electro",
+         "big room", "festival", "trap", "rave", "garage", "jungle", "breaks", "moombah")
+_CALM = ("ballad", "slow", "acoustic", "jazz", "classical", "ambient", "chill", "lounge", "soul", "singer",
+         "folk", "easy", "piano", "love", "worship", "instrumental", "bossa", "lofi", "lo-fi")
+
+
+def energy_for(genre: str | None, bpm: float | None) -> str:
+    """calm | party | peak, from the genre tag and BPM."""
+    g = (genre or "").lower()
+    b = float(bpm or 0)
+    if any(w in g for w in _CALM) or (0 < b < 84 and not any(w in g for w in ("hip", "rap", "trap", "reggaeton"))):
+        return "calm"
+    if any(w in g for w in _PEAK) and (b == 0 or b >= 118):
+        return "peak"
+    return "party"
+
+
+def vibe_for(genre: str | None, bpm: float | None, base: str) -> str:
+    """Pick a vibe for this song, staying in the family of the event's starting vibe."""
+    e = energy_for(genre, bpm)
+    table = {
+        "wedding": {"calm": "chill", "party": "wedding", "peak": "wedding"},
+        "club": {"calm": "chill", "party": "club", "peak": "rave"},
+        "rave": {"calm": "club", "party": "rave", "peak": "rave"},
+        "chill": {"calm": "chill", "party": "chill", "peak": "club"},
+    }
+    return table.get(base, table["club"])[e]
+
+
+class SeratoWatcher:
+    """Polls the newest session file and calls on_track(track) when the on-air track changes."""
+
+    def __init__(self, on_track, folder: str = SESSIONS, interval: float = 1.5):
+        self.on_track, self.folder, self.interval = on_track, folder, interval
+        self.track = None
+        self.path = None
+        self._mtime = 0.0
+        self.running = False
+
+    def poll(self):
+        path = latest_session(self.folder)
+        if not path:
+            return None
+        mtime = os.path.getmtime(path)
+        if path == self.path and mtime == self._mtime:
+            return self.track
+        self.path, self._mtime = path, mtime
+        with open(path, "rb") as f:
+            t = now_playing(parse_session(f.read()))
+        def key(x):
+            return (x or {}).get("row"), (x or {}).get("title")
+        if t and key(t) != key(self.track):
+            self.track = t
+            self.on_track(t)
+        elif t:
+            self.track = t
+        return self.track
+
+    def start(self):
+        if not os.path.isdir(self.folder):
+            return False
+        self.running = True
+
+        def run():
+            while self.running:
+                try:
+                    self.poll()
+                except Exception:
+                    pass        # a half-written file: try again next time
+                time.sleep(self.interval)
+        threading.Thread(target=run, daemon=True).start()
+        return True

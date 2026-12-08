@@ -106,6 +106,23 @@ HTTP base: `http://<LightPilot Mac IP>:8080/api/` · OSC: UDP port `9000`, addre
 
 Tip: in Companion, put `blinder/press` on the button's press action and `blinder/release` on its release action. Then the Stream Deck button behaves exactly like the phone button (hold, toggle or bump, whatever you set in Button settings), and you can change the behavior later without touching Companion. Keep sparks ARM and FIRE on separate buttons, and only give the FOH engineer FIRE if you want them to have it.
 
+## Load-in check (Rig Studio, Patch tab)
+
+- **Patch test:** press **Start patch test**, then **Next** (or **Auto**, 2 s each). The light being checked goes full white and the rest dim right down; the panel shows its name, address and where it should be. If the wrong light comes on, its address is set wrong on the fixture.
+- **Channel tester:** pick a fixture to get a slider for every one of its channels, sent straight to DMX, to see what each does. **Release all** (or leaving the page) hands the lights back.
+
+## Serato: knowing the song
+
+LightPilot reads Serato's history log on the same Mac (nothing to set up in Serato). The controller shows the track on air. Each track's BPM keeps the beat lock right (no half-time or double-time mistakes), and with **auto** vibe (by song) on, ballads go calmer and dance tracks go bigger, staying around your starting vibe: a wedding never turns into a rave. Tapping a vibe by hand switches auto off; **auto** turns it back on. Both options are on the Settings page.
+
+## Run of show (weddings)
+
+Every cue can have a **note** (what's happening, who to wait for) and an optional **song**: type a title or artist and that cue fires by itself when Serato plays it (once per play), for example "Perfect" for the first dance. Set them in Rig Studio under each cue. Open **Run of show** (`/show`, also on the start page) on a phone for you or the MC: what's on now, what's next with its note, one big **GO**, **Back**, and **Back to party**.
+
+## Moving heads: zoom, gobos, prism
+
+Movers that have zoom, gobo or prism channels now use them with the music: wide and open in calm parts, gobos in the groove, tightening through a build, tight beams (and sometimes the prism) on drops. Wedding and chill vibes never go fully tight or use the prism. Turn it off per fixture with **Music drives zoom, gobos and prism** in the fixture editor.
+
 ## Settings page
 
 Open **Settings** from the controller's top bar (or `http://<your Mac's IP>:8080/settings`). It applies to every show and is saved in `/Users/rossbessinger/LightPilot/settings.json`:

@@ -178,3 +178,57 @@ def test_rig_doc_carries_type_and_mounting(server):  # noqa: F811
     assert code == 200
     f = next(x for x in show.fixtures if x.name == mover["name"])
     assert f.hung and f.invert_pan and f.pan_min == 0.2
+
+
+def test_channel_tester_overrides_and_releases(server):  # noqa: F811
+    show, base, _osc, _path = server
+    code, j = post(base + "/api/test/raw", {"universe": 0, "address": 1, "value": 200})
+    assert code == 200 and j["raw"] == 1
+    time.sleep(0.15)
+    assert show.frames[0][0] == 200
+    assert post(base + "/api/test/raw", {"universe": 0, "address": 999, "value": 1})[0] == 400
+    post(base + "/api/test/raw", {"clear": True})
+    assert show.raw == {}
+
+
+def test_gobo_prism_zoom_follow_the_music(tmp_path):
+    doc = {"fixtures": [{"name": "Spot", "profile": os.path.join(OFL, "chauvet-dj", "intimidator-spot-260.json"),
+                         "address": 1}]}
+    f = fixtures_from_dict(doc, str(tmp_path))[0]
+    roles = [c.role for c in f.profile.channels]
+    gi, pi, zi = roles.index("gobo"), roles.index("prism"), roles.index("zoom")
+    gobo_ch = f.profile.channels[gi]
+    L = CellLook(rgb=(1, 1, 1), intensity=1, zoom=1.0, gobo=2, prism=True)
+    fr = build_frames([f], [(f, 0)], [L], 0.0)[0]
+    assert fr[gi] == [v for v, k in gobo_ch.presets if k == "gobo"][2]
+    assert fr[pi] == f.profile.channels[pi].on_value
+    assert fr[zi] == 255, "zoom_dir +1: tightest = 255"
+    L2 = CellLook(rgb=(1, 1, 1), intensity=1, zoom=0.0, gobo=-1, prism=False)
+    fr = build_frames([f], [(f, 0)], [L2], 0.0)[0]
+    assert fr[gi] == gobo_ch.default and fr[pi] == f.profile.channels[pi].off and fr[zi] == 0
+
+
+def test_engine_beam_looks_by_section():
+    fx, e = wedding_engine("club")
+    e.section = "breakdown"; e._new_beam_look("breakdown")
+    assert e.beam_look == {"zoom": 0.1, "gobo": -1, "prism": False}
+    e.section = "drop"; e._new_beam_look("drop")
+    assert e.beam_look["zoom"] == 1.0
+    e.style = "wedding"
+    for _ in range(30):
+        e._new_beam_look("drop")
+        assert e.beam_look["zoom"] <= 0.6 and not e.beam_look["prism"], "weddings stay soft"
+
+
+def test_run_of_show(server):  # noqa: F811
+    show, base, _osc, path = server
+    name = show.engine.scenes[0]["name"]
+    code, j = post(base + "/api/scene/meta", {"name": name, "note": "After the toast", "song": "Perfect"})
+    assert code == 200 and j["cue"]["note"] == "After the toast"
+    st = json.loads(get(base + "/state")[2])
+    assert st["run"][0] == {"name": name, "note": "After the toast", "song": "Perfect"}
+    assert json.load(open(path))["scenes"][0]["song"] == "Perfect"
+    assert get(base + "/show")[0] == 200 and get(base + "/mc")[0] == 200
+    post(base + "/api/scene/meta", {"name": name, "song": ""})
+    assert "song" not in show.engine.scenes[0]
+    assert post(base + "/api/scene/meta", {"name": "nope", "note": "x"})[0] == 400

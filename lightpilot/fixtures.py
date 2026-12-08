@@ -46,6 +46,7 @@ class Profile:
     pan_range: float | None = None   # total pan in degrees (e.g. 540)
     tilt_range: float | None = None  # total tilt in degrees (e.g. 270)
     zoom_range: tuple | None = None  # zoom channel (angle at DMX 0, angle at DMX 255)
+    zoom_dir: int = 0                # +1: higher DMX = narrower beam, -1: wider, 0: unknown
     gobo: bool = False
     prism: bool = False
     categories: list = field(default_factory=list)
@@ -410,6 +411,24 @@ def _ofl_channel(spec, cats, wheels=None, key=""):
         ch.default = ch.off
     elif t == "Zoom":
         ch.role = "zoom"
+    elif types & {"WheelSlot", "WheelShake", "WheelRotation"} and "gobo" in str(first.get("wheel") or key).lower():
+        ch.role = "gobo"
+        slots = (wheels or {}).get(first.get("wheel") or key, {}).get("slots", [])
+        for c in caps:
+            n = c.get("slotNumber")
+            if c.get("type") == "WheelSlot" and isinstance(n, (int, float)) and float(n).is_integer() and 1 <= n <= len(slots):
+                kind = slots[int(n) - 1].get("type")
+                if kind in ("Open", "Gobo") and "dmxRange" in c:
+                    r = c["dmxRange"]
+                    ch.presets.append(((r[0] + r[1]) // 2, "open" if kind == "Open" else "gobo"))
+        ch.default = next((v for v, k in ch.presets if k == "open"), ch.default)
+    elif "Prism" in types:
+        ch.role = "prism"
+        off = next((c for c in caps if c.get("type") == "NoFunction" and "dmxRange" in c), None)
+        on = next((c for c in caps if c.get("type") == "Prism" and "dmxRange" in c), None)
+        ch.off = off["dmxRange"][0] if off else 0
+        ch.on_value = (on["dmxRange"][0] + on["dmxRange"][1]) // 2 if on else 255
+        ch.default = ch.off
     elif t in ("FogOutput", "Fog"):
         haze = "Hazer" in cats or first.get("fogType") == "Haze"
         ch.role = "haze" if haze else "fog"
@@ -459,11 +478,15 @@ def _ofl_kind(d, chans):
     span = lambda c: (abs(_deg(c.get("angleEnd")) - _deg(c.get("angleStart")))
                       if _deg(c.get("angleEnd")) is not None and _deg(c.get("angleStart")) is not None else None)
     zoom = next((c for c in caps if c.get("type") == "Zoom"), None)
-    zoom_range = None
+    zoom_range, zoom_dir = None, 0
     if zoom and _deg(zoom.get("angleStart")) is not None and _deg(zoom.get("angleEnd")) is not None:
         zoom_range = (_deg(zoom.get("angleStart")), _deg(zoom.get("angleEnd")))
+        zoom_dir = 1 if zoom_range[0] > zoom_range[1] else -1
+    elif zoom:
+        a, b = str(zoom.get("angleStart", "")), str(zoom.get("angleEnd", ""))
+        zoom_dir = 1 if (a, b) == ("wide", "narrow") else -1 if (a, b) == ("narrow", "wide") else 0
     return dict(kind=kind, beam_range=tuple(beam) if beam else None, pan_range=span(pan), tilt_range=span(tilt),
-                zoom_range=zoom_range, gobo=has_gobo, prism=has_prism, categories=cats)
+                zoom_range=zoom_range, zoom_dir=zoom_dir, gobo=has_gobo, prism=has_prism, categories=cats)
 
 
 def load_ofl_profile(path: str, mode: str | None = None) -> Profile:
@@ -529,6 +552,7 @@ class Fixture:
     profile_path: str = ""
     mode: str | None = None
     # moving heads: how it's mounted and where it may point (0..1 of the full pan/tilt range)
+    auto_beam: bool = True         # let the music drive zoom, gobos and prism (movers that have them)
     hung: bool = False             # hanging upside down from a truss
     invert_pan: bool = False
     invert_tilt: bool = False
@@ -566,7 +590,7 @@ def fixtures_from_dict(d: dict, base: str) -> list[Fixture]:
             z=float(fx.get("z", 0.0)), aim=float(fx.get("aim", 30.0)),
             yaw=float(fx.get("yaw", 0.0)), beam=float(fx.get("beam", 25.0)),
             profile_path=ppath, mode=fx.get("mode"),
-            hung=bool(fx.get("hung", False)), invert_pan=bool(fx.get("invert_pan", False)),
+            hung=bool(fx.get("hung", False)), auto_beam=bool(fx.get("auto_beam", True)), invert_pan=bool(fx.get("invert_pan", False)),
             invert_tilt=bool(fx.get("invert_tilt", False)),
             pan_min=_unit(fx.get("pan_min", 0.0)), pan_max=_unit(fx.get("pan_max", 1.0)),
             tilt_min=_unit(fx.get("tilt_min", 0.0)), tilt_max=_unit(fx.get("tilt_max", 1.0)),

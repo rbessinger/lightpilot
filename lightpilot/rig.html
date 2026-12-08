@@ -46,6 +46,14 @@
   input[type=range] { padding:0; accent-color:var(--accent); }
   input[type=color] { padding:2px; height:36px; }
   .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .ptnow { margin-top:10px; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:13px; line-height:1.6; }
+  .ptnow:empty { display:none; }
+  .ctrow { display:grid; grid-template-columns:78px 84px 1fr 32px; gap:8px; align-items:center; margin-top:6px; font-size:12px; }
+  .ctrow small { color:var(--dim); }
+  .ctrole { color:var(--dim); text-transform:uppercase; font-size:10px; letter-spacing:.4px; }
+  .ctrow b { text-align:right; }
+  .cuemeta { display:grid; gap:4px; margin:-2px 0 10px; }
+  .cuemeta input { font-size:12px; padding:6px 8px; }
   .chk { display:flex !important; gap:8px; align-items:center; margin-top:6px; font-size:13px; color:var(--text); cursor:pointer; }
   .chk input { width:16px; height:16px; accent-color:var(--accent); }
   .kchips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
@@ -153,6 +161,14 @@
       <div class="patch" id="patchGrid" style="margin-top:10px"></div>
       <div class="legend" id="patchLegend"></div>
       <div class="msg" id="patchMsg"></div>
+      <h3>Load-in check</h3>
+      <p class="muted">Step through every light: the one being checked goes full white, the rest dim right down. If the wrong light lights up, its address is set wrong on the fixture.</p>
+      <div class="row"><button class="btn primary" id="ptStart">Start patch test</button><button class="btn" id="ptPrev">&#9664; Prev</button><button class="btn" id="ptNext">Next &#9654;</button><button class="btn" id="ptAuto">Auto</button><button class="btn" id="ptStop">Stop</button></div>
+      <div class="ptnow" id="ptNow"></div>
+      <h3>Channel tester</h3>
+      <p class="muted">Drive one fixture's channels by hand, straight to DMX, to see what each channel does. <b>Release all</b> hands the lights back to LightPilot.</p>
+      <div class="row"><select id="ctFx" style="flex:1"></select><button class="btn" id="ctRelease">Release all</button></div>
+      <div id="ctRows"></div>
       <h3>Addressing sheet</h3>
       <div id="sheet" class="muted"></div>
     </section>
@@ -316,13 +332,16 @@ function makeTex(kind) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   } else if (kind === 'hard') {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+  } else if (kind === 'prism') {   // a 3-facet prism splits the beam into three
+    g.fillStyle = '#fff';
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.57; g.beginPath(); g.arc(64 + Math.cos(a) * 34, 64 + Math.sin(a) * 34, 26, 0, 7); g.fill(); }
   } else {   // gobo: a breakup pattern of dots, like a spot fixture's gobo wheel
     g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 15, 0, 7); g.fill();
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.arc(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40, 13, 0, 7); g.fill(); }
   }
   return new THREE.CanvasTexture(c);
 }
-['soft', 'hard', 'gobo'].forEach(k => spotTex[k] = makeTex(k));
+['soft', 'hard', 'gobo', 'prism'].forEach(k => spotTex[k] = makeTex(k));
 const spotMat = tex => new THREE.MeshBasicMaterial({ color:0xffffff, map:spotTex[tex], transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false });
 
 function buildFixtures() {
@@ -383,7 +402,7 @@ function moverAngles(f, pt) {
   const flip = f.hung ? -1 : 1;
   return { yaw: (pan - 0.5) * (f.pan_range || 540) * flip, aim: (tilt - 0.62) * (f.tilt_range || 270) * 0.5 * flip };
 }
-function placeFixture(f, pt) {
+function placeFixture(f, pt, beamDeg) {
   const o = fxObjs[f.name]; if (!o) return;
   const pos = new THREE.Vector3(f.x, f.y, f.z);
   o.root.position.copy(pos);
@@ -402,7 +421,7 @@ function placeFixture(f, pt) {
     const p0 = pos.clone().add(side.clone().multiplyScalar(b.off));
     let len = 12;
     if (dir.y < -0.01) len = Math.min(12, p0.y / -dir.y);
-    const r = Math.tan(THREE.MathUtils.degToRad((f.beam || 25) / 2)) * len;
+    const r = Math.tan(THREE.MathUtils.degToRad((beamDeg || f.beam || 25) / 2)) * len;
     b.cone.geometry.dispose();
     b.cone.geometry = new THREE.ConeGeometry(Math.max(.01, r), len, 32, 1, true);
     b.cone.geometry.translate(0, -len / 2, 0);           // tip at origin, opening along -Y
@@ -442,10 +461,19 @@ function paint() {
       o.body.material.emissiveIntensity = on ? 0.9 : 0;
       continue;
     }
+    // zoom / gobo / prism from the music
+    const bm = state.beam?.[f.name];
+    if (bm) {
+      const br = f.beam_range;
+      const deg = br && br[0] !== br[1] ? br[1] + (br[0] - br[1]) * bm[0] : (f.beam || 25) * (1.5 - 1.1 * bm[0]);
+      if (!o.curBeam || Math.abs(o.curBeam - deg) > 0.4) { o.curBeam = deg; o.lastPt = null; }
+      const tex = bm[2] ? 'prism' : bm[1] >= 0 ? 'gobo' : (o.kind === 'spot' || o.kind === 'beam' ? 'hard' : o.look.tex);
+      if (o.tex !== tex) { o.tex = tex; o.beams.forEach(b => { b.spot.material.map = spotTex[tex]; b.spot.material.needsUpdate = true; }); }
+    }
     if (f.mover && state.pan_tilt?.[f.name]) {
       const pt = state.pan_tilt[f.name], k = pt.join(',');
-      if (o.lastPt !== k) { o.lastPt = k; placeFixture(f, pt); }
-    }
+      if (o.lastPt !== k) { o.lastPt = k; placeFixture(f, pt, o.curBeam); }
+    } else if (bm && o.lastPt === null) { o.lastPt = 'static'; placeFixture(f, null, o.curBeam); }
     const cols = state.fixtures?.[f.name] || ['#000000'];
     const fv = state.fx_view || {}, blackout = state.ov?.blackout;
     let coneK = 1, spotK = 1, haloOp = (o.look.glow || 0), on = true;
@@ -589,6 +617,7 @@ function moverEditor(f) {
   const pr = f.pan_range || 540, tr = f.tilt_range || 270;
   const pmin = f.pan_min ?? 0, pmax = f.pan_max ?? 1, tmin = f.tilt_min ?? 0, tmax = f.tilt_max ?? 1;
   return `<h3 style="margin-top:14px">Moving head</h3>
+    ${(f.zoom || f.gobo || f.prism || (f.roles || []).some(r => ['zoom', 'gobo', 'prism'].includes(r))) ? `<label class="chk"><input type="checkbox" id="eAutoBeam" ${f.auto_beam !== false ? 'checked' : ''}> Music drives zoom, gobos and prism</label>` : ''}
     <label class="chk"><input type="checkbox" id="eHung" ${f.hung ? 'checked' : ''}> Hung upside down (from a truss)</label>
     <label class="chk"><input type="checkbox" id="eInvP" ${f.invert_pan ? 'checked' : ''}> Reverse pan</label>
     <label class="chk"><input type="checkbox" id="eInvT" ${f.invert_tilt ? 'checked' : ''}> Reverse tilt</label>
@@ -603,6 +632,7 @@ function wireMover(f) {
   const pr = f.pan_range || 540, tr = f.tilt_range || 270;
   const chk = (id, key) => $(id).onchange = e => { f[key] = e.target.checked; placeFixture(f, state?.pan_tilt?.[f.name]); setDirty(true); };
   chk('eHung', 'hung'); chk('eInvP', 'invert_pan'); chk('eInvT', 'invert_tilt');
+  if ($('eAutoBeam')) chk('eAutoBeam', 'auto_beam');
   $('eHung').addEventListener('change', () => buildFixtures());
   const lim = () => {
     let a = +$('ePanMin').value / 100, b = +$('ePanMax').value / 100, c = +$('eTiltMin').value / 100, d = +$('eTiltMax').value / 100;
@@ -784,6 +814,44 @@ function renderPatch() {
 }
 $('patchUni').onchange = renderPatch;
 
+// ---------------------------------------------------------------- load-in check
+let pt = { list: [], i: -1, timer: null };
+function ptShow() {
+  const f = pt.list[pt.i];
+  if (!f) { $('ptNow').innerHTML = ''; return; }
+  $('ptNow').innerHTML = `<b>${pt.i + 1} / ${pt.list.length}: ${f.name}</b><br>Universe ${f.universe + 1}, address <b>${f.address}</b> &middot; ${f.label || ''} &middot; ${f.footprint}ch<br><span class="muted">Should be: ${f.x < -0.3 ? 'stage left' : f.x > 0.3 ? 'stage right' : 'center'}, ${(+f.y).toFixed(1)} m high${f.group ? ', group ' + f.group : ''}</span>`;
+  cmd('identify', f.name);
+  selected = new Set([f.name]); refreshSelection();
+}
+$('ptStart').onclick = () => {
+  pt.list = rig.fixtures.filter(f => f.light !== false || f.mover).sort((a, b) => a.universe - b.universe || a.address - b.address);
+  pt.i = 0; ptShow();
+};
+$('ptNext').onclick = () => { if (!pt.list.length) return $('ptStart').onclick(); pt.i = (pt.i + 1) % pt.list.length; ptShow(); };
+$('ptPrev').onclick = () => { if (!pt.list.length) return; pt.i = (pt.i - 1 + pt.list.length) % pt.list.length; ptShow(); };
+$('ptAuto').onclick = () => {
+  if (pt.timer) { clearInterval(pt.timer); pt.timer = null; $('ptAuto').classList.remove('primary'); return; }
+  if (!pt.list.length) $('ptStart').onclick();
+  pt.timer = setInterval(() => $('ptNext').onclick(), 2000); $('ptAuto').classList.add('primary');
+};
+$('ptStop').onclick = () => { if (pt.timer) clearInterval(pt.timer); pt.timer = null; $('ptAuto').classList.remove('primary'); pt.list = []; pt.i = -1; ptShow(); cmd('identify', null); };
+
+const raw = (body) => api('/api/test/raw', body);
+function renderTester() {
+  const cur = $('ctFx').value;
+  $('ctFx').innerHTML = '<option value="">Pick a fixture...</option>' + rig.fixtures.map(f => `<option ${f.name === cur ? 'selected' : ''}>${f.name}</option>`).join('');
+  const f = rig.fixtures.find(x => x.name === $('ctFx').value);
+  if (!f) { $('ctRows').innerHTML = ''; return; }
+  $('ctRows').innerHTML = (f.roles || []).map((r, i) => `<div class="ctrow"><span>Ch ${i + 1} <small>@${f.address + i}</small></span><span class="ctrole">${r.replace('_', ' ')}</span><input type="range" min="0" max="255" value="0" data-a="${f.address + i}"><b>-</b></div>`).join('');
+  $('ctRows').querySelectorAll('input').forEach(el => el.oninput = () => {
+    el.nextElementSibling.textContent = el.value;
+    raw({ universe: f.universe, address: +el.dataset.a, value: +el.value });
+  });
+}
+$('ctFx').onchange = renderTester;
+$('ctRelease').onclick = async () => { await raw({ clear: true }); renderTester(); };
+window.addEventListener('pagehide', () => navigator.sendBeacon('/api/test/raw', JSON.stringify({ clear: true })));
+
 // ---------------------------------------------------------------- programmer + scenes
 const SW = ['#ffffff','#ff0000','#ff5a00','#ffb000','#00ff40','#00c8ff','#0030ff','#9000ff','#ff00a0','#ff8a2a','#ffd0a0','#40ffe0','#000000'];
 $('progSw').innerHTML = SW.map(c => `<div style="background:${c};box-shadow:0 0 0 1px #333 inset" data-c="${c}"></div>`).join('');
@@ -842,7 +910,9 @@ function renderScenes() {
   $('scenes').innerHTML = (rig.scenes || []).map((s, i) => `<div class="scene">
      <button class="btn go ${active === s.name ? 'on' : ''}" data-go="${s.name}">${i + 1}. ${s.name}<br><span class="muted">${desc(s)}</span></button>
      <button class="btn small" data-up="${i}">↑</button>
-     <button class="btn small" data-del="${s.name}">Delete</button></div>`).join('') || '<p class="muted">No cues yet.</p>';
+     <button class="btn small" data-del="${s.name}">Delete</button></div>
+     <div class="cuemeta"><input data-note="${s.name}" placeholder="Note for the MC / run of show (e.g. after the toast)" value="${(s.note || '').replace(/"/g, '&quot;')}">
+     <input data-song="${s.name}" placeholder="Fire when Serato plays... (song or artist, optional)" value="${(s.song || '').replace(/"/g, '&quot;')}"></div>`).join('') || '<p class="muted">No cues yet.</p>';
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.up; if (i === 0) return;
     const sc = rig.scenes.slice(); [sc[i - 1], sc[i]] = [sc[i], sc[i - 1]];
@@ -850,6 +920,9 @@ function renderScenes() {
     try { const r = await api('/api/rig', body); rig.scenes = r.rig.scenes; renderScenes(); } catch (e) { flash($('progMsg'), e.message, false); }
   });
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => cmd('scene', state?.scene === b.dataset.go ? null : b.dataset.go));
+  const meta = async (name, patch) => { const r = await api('/api/scene/meta', { name, ...patch }); const c = rig.scenes.find(x => x.name === name); if (c) Object.assign(c, r.cue); };
+  document.querySelectorAll('[data-note]').forEach(el => el.onchange = () => meta(el.dataset.note, { note: el.value }));
+  document.querySelectorAll('[data-song]').forEach(el => el.onchange = () => meta(el.dataset.song, { song: el.value }));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const r = await api('/api/scene', { name: b.dataset.del, delete: true }); rig.scenes = r.scenes; renderScenes();
   });
@@ -872,7 +945,7 @@ $('apply').onclick = async () => {
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab === 'patch') renderPatch();
+  if (b.dataset.tab === 'patch') { renderPatch(); renderTester(); }
 });
 
 // ---------------------------------------------------------------- start

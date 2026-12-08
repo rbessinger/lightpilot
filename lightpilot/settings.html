@@ -68,6 +68,15 @@
   </div>
 </div>
 
+<h2>Serato</h2>
+<div class="card">
+  <label class="toggle"><input type="checkbox" id="ser"> Follow what's playing in Serato</label>
+  <p class="help">Reads Serato's history log on this Mac (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
+  <label class="toggle" style="margin-top:10px"><input type="checkbox" id="gvib"> Let each song's genre move the vibe</label>
+  <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (a wedding never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
+  <p class="help" id="serNow"></p>
+</div>
+
 <h2>Lighting and safety</h2>
 <div class="card">
   <div class="field">
@@ -141,7 +150,8 @@ function render() {
   seg($('style'), P.styles.map(x => [x, x]), s.default_style, 'default_style');
   $('out').textContent = P.output; $('out').className = 'pill' + (P.output === 'DMX disconnected' ? ' bad' : P.output !== 'simulator' ? ' live' : '');
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
-  $('auto').checked = s.auto_update; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+  $('auto').checked = s.auto_update;
+  $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
 $('input').onchange = e => save({ audio_input: e.target.value || null });
 $('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
@@ -153,6 +163,8 @@ $('max').onchange = e => save({ master_max: e.target.value / 100 });
 $('mv').oninput = e => $('mvV').textContent = e.target.value + '%';
 $('mv').onchange = e => save({ mover_range: e.target.value / 100 });
 $('auto').onchange = e => save({ auto_update: e.target.checked });
+$('ser').onchange = e => save({ serato: e.target.checked });
+$('gvib').onchange = e => save({ genre_vibe: e.target.checked });
 $('reconnect').onclick = async () => {
   $('reconnect').textContent = 'Reconnecting…';
   const j = await (await fetch('/api/dmx/reconnect', {method:'POST', body:'{}'})).json();
@@ -167,6 +179,7 @@ async function meter() {
   try {
     const s = await (await fetch('/state')).json();
     $('bpm').textContent = Math.round(s.bpm);
+    $('serNow').innerHTML = s.now_playing ? `Now playing: <b>${s.now_playing.artist || ''} - ${s.now_playing.title || ''}</b> (${s.now_playing.genre || 'no genre'}, ${s.now_playing.bpm || '?'} BPM)` : 'No track from Serato yet (Serato runs on this Mac and a track is playing).';
     $('hist').innerHTML = s.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>') || '–';
   } catch (e) {}
   try {

@@ -20,6 +20,8 @@ DEFAULTS = {
     "strobe_limit": "full",     # full | gentle (slower, no drop strobes) | off (no strobing anywhere)
     "mover_range": 0.6,         # how big autopilot movements are
     "auto_update": True,        # install updates when LightPilot opens
+    "serato": True,             # follow what's playing in Serato (title, BPM, genre)
+    "genre_vibe": True,         # let each song's genre move the vibe (calm / party / peak) around the starting vibe
 }
 CHOICES = {"strobe_limit": ("full", "gentle", "off")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
@@ -51,7 +53,7 @@ def validate(s: dict) -> dict:
                 out[k] = v
         elif k == "audio_input":
             out[k] = str(v) if v not in (None, "", "auto") else None
-        elif k == "auto_update":
+        elif k in ("auto_update", "serato", "genre_vibe"):
             out[k] = bool(v)
         elif k == "default_style":
             out[k] = str(v)

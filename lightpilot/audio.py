@@ -59,6 +59,7 @@ class Analyzer:
         self.beat_events = collections.deque(maxlen=32)
         self.link = None                   # optional LinkClock
         self.gain = 1.0                    # user input gain
+        self.bpm_hint = None               # the playing track's BPM from Serato, when known
         self.gate_db = -52.0               # below this the room counts as silent (raise it in a noisy room)
         self.pending = np.zeros(0, np.float32)
 
@@ -170,6 +171,16 @@ class Analyzer:
                 on_one = np.mean(np.abs(gaps / beat - 1) < 0.12)
                 if on_two > 0.7 and on_one < 0.2:
                     bpm /= 2
+        # Serato knows the track's BPM: fix half/double-time errors against it, and trust it when
+        # the audio is ambiguous (breakdowns, intros)
+        hint = self.bpm_hint
+        if hint and 50 <= hint <= 220:
+            cands = [bpm * f for f in (0.5, 2 / 3, 1.0, 1.5, 2.0)]
+            near = min(cands, key=lambda b: abs(b - hint))
+            if abs(near - hint) / hint < 0.05:
+                bpm = near
+            elif conf < 0.4:
+                bpm, conf = hint, max(conf, 0.3)
         if abs(bpm - self.bpm) / self.bpm < 0.04:
             self.bpm += (bpm - self.bpm) * 0.3
         elif conf > 0.25:
