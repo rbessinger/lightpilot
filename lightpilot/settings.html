@@ -101,7 +101,10 @@
   <div class="field">
     <label>Level <span><b id="db">–</b> dB · <b id="bpm">–</b> BPM</span></label>
     <div class="meter"><i id="lvl"></i></div>
+    <p class="help">Auto-gain <b id="agcV">–</b> · Kick lock <b id="lockV">–</b> · Energy <b id="enV">–</b> (<span id="moodV">–</span>)</p>
   </div>
+  <label class="toggle"><input type="checkbox" id="agc"> Auto-gain</label>
+  <p class="help">Brings a quiet feed (a microphone across the room, a low line level) up to a steady working level so the kick drum is found the same way everywhere. It never boosts silence or room noise. Input gain below still applies on top.</p>
   <div class="field">
     <label>Input gain <span id="gainV"></span></label>
     <input type="range" id="gain" min="10" max="400" step="5">
@@ -120,6 +123,8 @@
   <p class="help">Reads Serato's history log on this Mac (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
   <label class="toggle" style="margin-top:10px"><input type="checkbox" id="gvib"> Let each song's genre move the vibe</label>
   <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (an Opener set never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
+  <label class="toggle" style="margin-top:10px"><input type="checkbox" id="avib"> No song info? Let the music's energy move the vibe</label>
+  <p class="help">With CDJs, another DJ app or a live band (nothing from Serato), LightPilot listens instead: four-on-the-floor kicks, tempo and brightness. It only moves after the mood holds for about 16 seconds. Uses the same on/off as "genre" above.</p>
   <p class="help" id="serNow"></p>
 </div>
 
@@ -221,7 +226,7 @@ function render() {
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
   if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }
   $('auto').checked = s.auto_update;
-  $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+  $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('avib').checked = s.audio_vibe !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
 $('input').onchange = e => save({ audio_input: e.target.value || null });
 $('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
@@ -235,6 +240,8 @@ $('mv').onchange = e => save({ mover_range: e.target.value / 100 });
 $('auto').onchange = e => save({ auto_update: e.target.checked });
 $('ser').onchange = e => save({ serato: e.target.checked });
 $('gvib').onchange = e => save({ genre_vibe: e.target.checked });
+$('agc').onchange = e => save({ auto_gain: e.target.checked });
+$('avib').onchange = e => save({ audio_vibe: e.target.checked });
 $('reconnect').onclick = async () => {
   $('reconnect').textContent = 'Reconnecting…';
   const j = await (await fetch('/api/dmx/reconnect', {method:'POST', body:'{}'})).json();
@@ -249,6 +256,10 @@ async function meter() {
   try {
     const s = await (await fetch('/state')).json();
     $('bpm').textContent = Math.round(s.bpm);
+    const au = s.audio || {};
+    $('agcV').textContent = au.agc ? '+' + Math.round(20 * Math.log10(Math.max(1, au.agc))) + ' dB' : '–';
+    $('lockV').textContent = Math.round((au.kick_lock || 0) * 100) + '%';
+    $('enV').textContent = Math.round((au.energy || 0) * 100) + '%'; $('moodV').textContent = au.mood || '–';
     $('serNow').innerHTML = s.now_playing ? `Now playing: <b>${s.now_playing.artist || ''} - ${s.now_playing.title || ''}</b> (${s.now_playing.genre || 'no genre'}, ${s.now_playing.bpm || '?'} BPM)` : 'No track from Serato yet (Serato runs on this Mac and a track is playing).';
     $('hist').innerHTML = s.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>') || '–';
   } catch (e) {}

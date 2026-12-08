@@ -79,6 +79,7 @@ class Show:
         old = getattr(self, "settings", {})
         self.settings = s
         self.analyzer.gain = s["gain"]
+        self.analyzer.auto_gain = bool(s.get("auto_gain", True))
         self.analyzer.gate_db = s["gate_db"]
         self.apply_limits()
         self.engine.ov["mover_range"] = s["mover_range"]
@@ -327,6 +328,7 @@ class Show:
     def tick(self):
         with self.analyzer.lock:
             snap = self.analyzer.snapshot()
+        self._audio_vibe(snap)
         self.looks = self.engine.render(snap)
         frames = build_frames(self.fixtures, self.engine.cells, self.looks, time.monotonic() - self.t0,
                               self.engine.sfx_levels())
@@ -335,6 +337,19 @@ class Show:
         self.frames = frames
         self._out_ready.set()
         self.snap = snap
+
+    def _audio_vibe(self, snap):
+        """No song info from Serato (CDJs, another app, a live band): let the music's own energy move
+        the vibe around the starting vibe, the same way song genres do."""
+        s = self.settings
+        if not (s.get("genre_vibe") and s.get("audio_vibe", True)) or self.now or snap.get("silent_for", 0) > 2:
+            return
+        mood = snap.get("mood")
+        if mood and mood != getattr(self, "_last_mood", None):
+            self._last_mood = mood
+            v = serato.vibe_for_mood(mood, norm_style(s["default_style"]))
+            if v != self.engine.style:
+                self.engine.command("style", v)
 
     def _output_loop(self):
         """Sends the newest frames as fast as the interface takes them (DMX refresh is ~44 Hz).
@@ -402,7 +417,9 @@ class Show:
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
             "perf": e.perf, "fx_view": e.fx_view,
             "fixture_groups": sorted({(f.group or "wash") for f in self.fixtures}), "history": e.history, "raw_channels": len(self.raw),
-            "now_playing": self.now, "genre_vibe": self.settings.get("genre_vibe", False),
+            "now_playing": self.now,
+            "audio": {k: round(float(self.snap.get(k, 0) or 0), 3) for k in ("agc", "kick_lock", "energy")}
+                     | {"mood": self.snap.get("mood")} if getattr(self, "snap", None) else {}, "genre_vibe": self.settings.get("genre_vibe", False),
             "venue": {k: v for k, v in self.venue().items() if k in ("name", "notes")},
             "show_name": self.doc.get("name") or os.path.basename(self.show_path or "")[:-5], "output": self.output.name if self.output_ok else "DMX disconnected",
             "styles": list(STYLES), "style_labels": STYLE_LABELS, "effects": e.effects,

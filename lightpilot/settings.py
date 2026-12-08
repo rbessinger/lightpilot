@@ -14,6 +14,8 @@ PATH = os.path.join(ROOT, "settings.json")
 DEFAULTS = {
     "audio_input": None,        # device name; None = Serato Virtual Audio if present, else the Mac's default input
     "gain": 1.0,                # input gain (0.1..4)
+    "auto_gain": True,          # bring quiet inputs up automatically (never boosts silence)
+    "audio_vibe": True,         # with no song info from Serato, let the music's energy move the vibe
     "gate_db": -52.0,           # silence threshold in dBFS (-70 quiet room .. -30 loud room with a mic)
     "default_style": "club",    # vibe at startup
     "master_max": 1.0,          # brightness ceiling for the whole rig
@@ -57,7 +59,7 @@ def validate(s: dict) -> dict:
                 out[k] = v
         elif k == "audio_input":
             out[k] = str(v) if v not in (None, "", "auto") else None
-        elif k in ("auto_update", "serato", "genre_vibe"):
+        elif k in ("auto_update", "serato", "genre_vibe", "auto_gain", "audio_vibe"):
             out[k] = bool(v)
         elif k == "default_style":
             from .engine import norm_style

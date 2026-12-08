@@ -95,3 +95,32 @@ def test_speed_headroom():
     run(audio)
     realtime_factor = 30 / (time.perf_counter() - t0)
     assert realtime_factor > 20, f"only {realtime_factor:.0f}x realtime"
+
+
+def test_auto_gain_rescues_a_quiet_feed_and_locks_to_the_kick():
+    quiet = groove_audio(126, seconds=30, amp=0.02)           # a far-off mic: about -40 dBFS
+    a = Analyzer()
+    a.gate_db = -70
+    run_into(a, quiet)
+    assert a.agc > 3, "auto-gain should bring a quiet feed up"
+    assert abs(a.tempo() - 126) < 2
+    assert a.kick_lock() > 0.5
+    assert a.snapshot()["mood"] in ("party", "peak") and a.energy > 0.38
+
+
+def test_auto_gain_off_leaves_the_level_alone():
+    a = Analyzer()
+    a.auto_gain = False
+    run_into(a, groove_audio(126, seconds=10, amp=0.02))
+    assert a.agc == 1.0 and a.snapshot()["agc"] == 1.0
+
+
+def test_silence_is_not_boosted():
+    a = Analyzer()
+    run_into(a, np.random.default_rng(1).normal(0, 1e-4, SR * 10).astype(np.float32))
+    assert a.agc == 1.0 and a.kick_lock() == 0.0
+
+
+def run_into(a, audio, block=512):
+    for i in range(0, len(audio), block):
+        a.feed(audio[i:i + block])

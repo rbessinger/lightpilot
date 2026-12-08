@@ -106,7 +106,11 @@ def energy_for(genre: str | None, bpm: float | None) -> str:
 
 def vibe_for(genre: str | None, bpm: float | None, base: str) -> str:
     """Pick a vibe for this song, staying in the family of the event's starting vibe."""
-    e = energy_for(genre, bpm)
+    return vibe_for_mood(energy_for(genre, bpm), base)
+
+
+def vibe_for_mood(e: str, base: str) -> str:
+    """calm / party / peak -> a vibe near the starting vibe (an Opener set never turns into a rave)."""
     from .engine import norm_style
     table = {
         "intro": {"calm": "intro", "party": "intro", "peak": "opener"},

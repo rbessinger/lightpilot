@@ -128,7 +128,7 @@
 <div class="stage" id="stage"></div>
 <div class="meta">
   <div><b id="sec">–</b><span>Section</span></div>
-  <div><b id="bpm">–</b><span>BPM</span></div>
+  <div><b id="bpm">–</b><span id="bpmL">BPM</span></div>
   <div><b id="eff">–</b><span>Effect</span></div>
   <div><b id="beat">–</b><span>Beat</span></div>
 </div>
@@ -455,6 +455,8 @@ async function poll() {
     if (!(S.fx_view && S.fx_view.strobe)) S.cells.forEach((c, i) => paintLamp(i, c, S.fx_view && S.fx_view.blinder ? 40 : 22));
     $('sec').textContent = S.ov.autopilot ? S.section : 'manual';
     $('bpm').textContent = Math.round(S.bpm) + (S.link ? ' L' : '');
+    const kl = (S.audio || {}).kick_lock || 0;
+    $('bpmL').textContent = kl >= 0.6 ? 'BPM · locked' : kl > 0 ? 'BPM · finding' : 'BPM';
     $('eff').textContent = (S.effect_name || S.effect).split(' · ')[0];
     $('beat').textContent = (Math.floor(S.beat) % 4) + 1;
     $('lvl').style.width = Math.round(S.level * 100) + '%';

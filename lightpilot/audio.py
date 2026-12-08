@@ -62,12 +62,24 @@ class Analyzer:
         self.bpm_hint = None               # the playing track's BPM from Serato, when known
         self.gate_db = -52.0               # below this the room counts as silent (raise it in a noisy room)
         self.pending = np.zeros(0, np.float32)
+        # input auto-gain: brings a quiet feed (a far-off mic, a low line level) up to a steady working
+        # level so kick detection behaves the same everywhere. Never boosts silence or room noise.
+        self.auto_gain = True
+        self.agc = 1.0
+        self.agc_ref = 0.0                 # slow RMS of the music before auto-gain
+        self.lock_hits = collections.deque(maxlen=16)   # kicks that landed on the beat grid (1) or not (0)
+        # energy and mood (for automatic vibe when Serato isn't telling us the song)
+        self.energy = 0.0
+        self.mood = "party"
+        self.mood_cand, self.mood_since = "party", 0.0
 
     # ---------------------------------------------------------------- feed
     def feed(self, samples: np.ndarray):
         """Feed mono float32 samples of any length."""
         samples = np.nan_to_num(samples.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
-        samples = np.concatenate([self.pending, np.clip(samples * self.gain, -4.0, 4.0)])
+        g = self.gain * (self.agc if self.auto_gain else 1.0)
+        self._g_applied = self.agc if self.auto_gain else 1.0
+        samples = np.concatenate([self.pending, np.clip(samples * g, -4.0, 4.0)])
         n = (len(samples) // HOP) * HOP
         for i in range(0, n, HOP):
             self._frame(samples[i:i + HOP])
@@ -79,7 +91,14 @@ class Analyzer:
         spec = np.abs(np.fft.rfft(self.buf * self.win))
         power = spec ** 2
         rms = float(np.sqrt(np.mean(hop ** 2)) + 1e-9)
-        self.rms_db = 20 * math.log10(rms)
+        applied = getattr(self, "_g_applied", 1.0)
+        raw = rms / applied                                   # level before auto-gain (after the Gain knob)
+        self.rms_db = 20 * math.log10(raw + 1e-9)             # the silence gate judges the real level
+        if self.auto_gain and self.rms_db > self.gate_db + 6:
+            self.agc_ref += (raw - self.agc_ref) * (1 / (self.fps * 4))
+            if self.agc_ref > 1e-5:
+                want = max(0.5, min(16.0, 0.12 / self.agc_ref))   # aim for about -18 dBFS of music
+                self.agc += (want - self.agc) * (1 / (self.fps * 3))
         low = float(power[self.b_low].sum())
         mid = float(power[self.b_mid].sum())
         high = float(power[self.b_high].sum())
@@ -132,6 +151,38 @@ class Analyzer:
             self._estimate_tempo()
 
         self._advance_beats()
+        if int(self.t * self.fps) % 8 == 0:
+            self._update_mood()
+
+    def _update_mood(self):
+        """Energy 0..1 from kick density, brightness and tempo, and a mood (calm / party / peak)
+        that has to hold for 16 s before it counts, so one breakdown doesn't flip the vibe."""
+        if self.t - self.silent_since > 2:
+            return
+        recent = [k for k in self.kicks if self.t - k < 8]
+        beats = max(1.0, 8 * self.tempo() / 60)
+        density = min(1.0, len(recent) / beats)
+        bright = min(1.0, self.high_short / 0.12)
+        tempo = min(1.0, max(0.0, (self.tempo() - 70) / 70))
+        loud = min(1.0, self.e_short / max(0.2, self.e_long))
+        e = 0.4 * density + 0.2 * bright + 0.25 * tempo + 0.15 * loud
+        self.energy += (e - self.energy) * 0.05
+        if self.energy < 0.38 or density < 0.25:
+            cand = "calm"
+        elif self.energy > 0.68 and self.tempo() >= 118:
+            cand = "peak"
+        else:
+            cand = "party"
+        if cand != self.mood_cand:
+            self.mood_cand, self.mood_since = cand, self.t
+        elif cand != self.mood and self.t - self.mood_since > 16:
+            self.mood = cand
+
+    def kick_lock(self) -> float:
+        """How well the kicks sit on the beat grid lately (0..1). 0 with no kick drum."""
+        if not self.kick_present() or len(self.lock_hits) < 4:
+            return 0.0
+        return sum(self.lock_hits) / len(self.lock_hits)
 
     # ---------------------------------------------------------------- tempo
     def _estimate_tempo(self):
@@ -194,6 +245,7 @@ class Analyzer:
         candidates = (prev_beat, self.next_beat)
         nearest = min(candidates, key=lambda b: abs(b - tk))
         err = tk - nearest
+        self.lock_hits.append(1 if abs(err) < 0.1 * self.period else 0)
         if abs(err) < 0.2 * self.period:
             self.next_beat += err * 0.35
 
@@ -231,6 +283,8 @@ class Analyzer:
             "since_kick": self.t - self.last_kick, "bpm": self.tempo(),
             "bpm_conf": self.bpm_conf, "beat": self.beat_position(), "rms_db": self.rms_db,
             "link": bool(self.link is not None and self.link.active()),
+            "agc": self.agc if self.auto_gain else 1.0, "kick_lock": self.kick_lock(),
+            "energy": self.energy, "mood": self.mood,
         }
 
 

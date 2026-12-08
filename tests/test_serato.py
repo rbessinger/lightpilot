@@ -109,3 +109,24 @@ def test_show_reacts_to_a_new_track(tmp_path):
     show.on_track({"row": 7, "title": "Perfect", "artist": "Ed Sheeran", "genre": "Pop Ballad", "bpm": 63})
     assert show.engine.ov["scene"] is None, "fires once per play, not on every update"
 
+
+
+def test_music_energy_moves_the_vibe_without_serato(tmp_path):
+    import shutil
+    from lightpilot.app import Show
+    from lightpilot.fixtures import load_patch
+    from lightpilot.output import NullOutput
+    from conftest import ROOT
+    shutil.copytree(os.path.join(ROOT, "shows"), tmp_path / "shows")
+    shutil.copytree(os.path.join(ROOT, "profiles"), tmp_path / "profiles")
+    path = str(tmp_path / "shows" / "wedding_demo.json")
+    show = Show(load_patch(path), NullOutput(), "club", show_path=path)
+    show.apply_settings({**show.settings, "default_style": "club", "genre_vibe": True, "audio_vibe": True})
+    show.now = None
+    show._audio_vibe({"mood": "peak", "silent_for": 0})
+    assert show.engine.style == "rave"
+    show._audio_vibe({"mood": "calm", "silent_for": 0})
+    assert show.engine.style == "opener"
+    show.now = {"title": "x"}                     # Serato knows the song: genre wins
+    show._audio_vibe({"mood": "peak", "silent_for": 0})
+    assert show.engine.style == "opener"
