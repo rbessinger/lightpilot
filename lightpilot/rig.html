@@ -490,7 +490,10 @@ function paint() {
       if (o.lastPt !== k) { o.lastPt = k; placeFixture(f, pt, o.curBeam); }
     } else if (bm && o.lastPt === null) { o.lastPt = 'static'; placeFixture(f, null, o.curBeam); }
     const cols = state.fixtures?.[f.name] || ['#000000'];
-    const fv = state.fx_view || {}, blackout = state.ov?.blackout;
+    const fv0 = state.fx_view || {}, blackout = state.ov?.blackout, ci = cellIndex[f.name] ?? 0;
+    // groups set to "dark" or "keep" during BLINDER/STROBE just show their real output
+    const fv = {strobe: fv0.strobe && (fv0.strobe.mask || [])[ci] !== 'dark' && (fv0.strobe.mask || [])[ci] !== 'keep' ? fv0.strobe : null,
+                blinder: fv0.blinder && !['dark', 'keep'].includes((fv0.blinder_mask || [])[ci])};
     let coneK = 1, spotK = 1, haloOp = (o.look.glow || 0), on = true;
     if (fv.strobe && !blackout) {
       // strobe: hard, short, white-hot flashes at the real rate (simulated here so it doesn't depend on polling speed)

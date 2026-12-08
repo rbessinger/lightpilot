@@ -63,6 +63,9 @@
   .gear { padding:5px 10px; font-size:11px; border-radius:99px; text-transform:none; letter-spacing:0; color:var(--text); background:var(--card); border:1px solid var(--line); font-weight:600; }
   button.perf small { display:block; font-size:10px; font-weight:500; color:var(--dim); margin-top:3px; letter-spacing:.3px; }
   button.perf.on small { color:#fff; }
+  .grow { display:flex; align-items:center; gap:8px; margin:4px 0; }
+  .grow span { flex:0 0 30%; font-size:13px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grow .seg { flex:1; margin:0; }
   button.perf.arming { background:#4a1a22; border-color:var(--accent); }
   .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-top:10px; }
   .panel .note { font-size:12px; color:var(--dim); margin:0 0 10px; line-height:1.5; }
@@ -275,6 +278,10 @@ async function setPerf(patch) {
   const r = await fetch('/api/perf', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)});
   const j = await r.json(); if (j.perf && S) { S.perf = j.perf; renderPerfSet(); }
 }
+function setGroupFx(b) {
+  const n = b.dataset.gn, g = decodeURIComponent(b.dataset.g);
+  setPerf({[n]: {groups: {...(S.perf[n].groups || {}), [g]: b.dataset.v}}});
+}
 function renderPerfSet() {
   const P = S.perf, seg = (n, key, opts, cls='') => `<div class="seg ${cls}">` + opts.map(([v, t]) =>
     `<button class="${String(P[n][key]) === String(v) ? 'on' : ''}" onclick='setPerf({${n}:{${key}:${JSON.stringify(v)}}})'>${t}</button>`).join('') + '</div>';
@@ -287,16 +294,24 @@ function renderPerfSet() {
       `<button class="${c === v ? 'on' : ''}" onclick='setPerf({${n}:{color:"${v}"}})'>${t}</button>`).join('') +
       `<label class="pick ${custom ? 'on' : ''}" style="background:${custom ? c : 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)'}"><input type="color" value="${custom ? c : '#ff00aa'}" onchange='setPerf({${n}:{color:this.value}})'></label></div>`;
   };
+  const groupRow = n => {
+    const names = S.fixture_groups || [];
+    if (names.length < 2) return '';
+    const gm = P[n].groups || {};
+    return '<label>What each group does</label>' + names.map(g => `<div class="grow"><span>${g}</span><div class="seg">` +
+      [['on', n === 'strobe' ? 'Strobe' : 'Blind'], ['dark', 'Dark'], ['keep', 'Keep']].map(([v, t]) =>
+        `<button class="${(gm[g] || 'on') === v ? 'on' : ''}" data-gn="${n}" data-g="${encodeURIComponent(g)}" data-v="${v}" onclick="setGroupFx(this)">${t}</button>`).join('') + '</div></div>').join('');
+  };
   $('perfRows').innerHTML =
     `<div class="pset"><h3>Blinder</h3>${common('blinder')}
       <label>Level <span>${Math.round(P.blinder.level * 100)}%</span></label>
       <input type="range" min="5" max="100" value="${Math.round(P.blinder.level * 100)}" onchange="setPerf({blinder:{level:this.value/100}})">
-      ${colorRow('blinder')}</div>
+      ${colorRow('blinder')}${groupRow('blinder')}</div>
      <div class="pset"><h3>Strobe</h3>${common('strobe')}
       <label>Rate</label>${seg('strobe', 'rate', [['free','Free'],['1/4','1/4'],['1/8','1/8'],['1/16','1/16'],['1/32','1/32']], 's4')}
       ${P.strobe.rate === 'free' ? `<label>Speed <span>${Math.round(P.strobe.speed * 100)}%</span></label>
       <input type="range" min="0" max="100" value="${Math.round(P.strobe.speed * 100)}" onchange="setPerf({strobe:{speed:this.value/100}})">` : '<label>Locked to the beat</label>'}
-      ${colorRow('strobe')}</div>
+      ${colorRow('strobe')}${groupRow('strobe')}</div>
      <div class="pset"><h3>Blackout</h3>${common('blackout')}
       <label>Fade time <span>${P.blackout.fade.toFixed(1)} s</span></label>
       <input type="range" min="0" max="50" value="${Math.round(P.blackout.fade * 10)}" onchange="setPerf({blackout:{fade:this.value/10}})"></div>`;

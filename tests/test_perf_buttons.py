@@ -159,7 +159,7 @@ def test_blinder_and_strobe_colors_and_previs_view():
     e.command("blinder", True)
     looks = render(e)
     assert all(L.rgb == (1.0, 0.62, 0.25) for L in looks)
-    assert e.fx_view == {"blinder": True, "strobe": None}
+    assert e.fx_view["blinder"] is True and e.fx_view["strobe"] is None
     e.command("blinder", False); e.command("strobe", True)
     render(e, beat=40.1)
     fv = e.fx_view["strobe"]
@@ -174,3 +174,23 @@ def test_old_show_files_without_blinder_color_still_load():
     _, e = wedding_engine()
     e.command("perf", {"blinder": {"mode": "toggle"}})      # a 0.2.3 settings block
     assert e.perf["blinder"]["color"] == "white"
+
+
+def test_groups_can_join_go_dark_or_keep_during_blinder_and_strobe():
+    from test_engine import wedding_engine
+    from lightpilot.engine import Engine
+    fx, e = wedding_engine("club")
+    fx[0].group, fx[1].group = "front", "front"
+    fx[2].group, fx[3].group = "back", "back"
+    e = Engine(fx, "club")
+    e.command("perf", {"blinder": {"groups": {"back": "dark"}}, "strobe": {"groups": {"front": "keep", "bogus": "x"}}})
+    assert e.perf["blinder"]["groups"] == {"back": "dark"} and e.perf["strobe"]["groups"] == {"front": "keep"}
+    e.command("blinder", True)
+    looks = render(e)
+    idx = {f.name: i for i, (f, _c) in enumerate(e.cells)}
+    assert looks[idx[fx[0].name]].intensity > 0.9 and looks[idx[fx[2].name]].intensity == 0
+    assert e.fx_view["blinder_mask"][idx[fx[2].name]] == "dark"
+    e.command("blinder", False)
+    e.command("strobe", True)
+    render(e)
+    assert e.fx_view["strobe"]["mask"][idx[fx[0].name]] == "keep"

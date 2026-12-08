@@ -34,6 +34,8 @@ PERF_DEFAULTS = {
     "strobe": {"mode": "flash", "beats": 4, "guard": False, "rate": "free", "speed": 0.85, "color": "white"},
 }
 PERF_MODES = ("flash", "toggle", "bump")
+# what each fixture group does while BLINDER / STROBE is on: join in, go dark, or keep its current look
+GROUP_FX_MODES = ("on", "dark", "keep")
 FX_COLORS = {"white": (1.0, 1.0, 1.0), "warm": (1.0, 0.62, 0.25)}   # warm = tungsten-style blinder
 
 
@@ -453,11 +455,18 @@ class Engine:
                 self.ov[k] = False
                 del self.bump_until[k]
         self.fx_view = {"blinder": bool(self.ov["blinder"]), "strobe": None}
+        gnames = [(f.group or "wash") for f, _c in self.cells]
         if self.ov["blinder"]:
             pb = self.perf["blinder"]
             col = self._fx_rgb(pb["color"])
-            for L in looks:
-                L.rgb, L.intensity, L.strobe = (col or L.rgb), pb["level"], 0.0
+            gm = pb.get("groups") or {}
+            self.fx_view["blinder_mask"] = [gm.get(g, "on") for g in gnames]
+            for L, g in zip(looks, gnames):
+                mode = gm.get(g, "on")
+                if mode == "on":
+                    L.rgb, L.intensity, L.strobe = (col or L.rgb), pb["level"], 0.0
+                elif mode == "dark":
+                    L.intensity, L.strobe = 0.0, 0.0
         if self.ov["strobe"] and self.limits["strobe"] != "off":
             ps = self.perf["strobe"]
             div = STROBE_RATES.get(ps["rate"])
@@ -465,13 +474,21 @@ class Engine:
                 div = min(div, 2)
             gate = 1.0 if div is None else (1.0 if (beat * div) % 1.0 < 0.5 else 0.0)
             col = self._fx_rgb(ps["color"])
-            for L in looks:
+            gm = ps.get("groups") or {}
+            for L, g in zip(looks, gnames):
+                mode = gm.get(g, "on")
+                if mode == "dark":
+                    L.intensity, L.strobe = 0.0, 0.0
+                    continue
+                if mode == "keep":
+                    continue
                 if col is not None:
                     L.rgb = col
                 L.intensity = gate
                 L.strobe = ps["speed"] if div is None else 0.0
             # for the previs: what the strobe looks like when it flashes, and how fast
             self.fx_view["strobe"] = {"hz": round(4 + 10 * ps["speed"], 2) if div is None else None, "div": div,
+                                      "mask": [gm.get(g, "on") for g in gnames],
                                       "colors": ["#%02x%02x%02x" % tuple(int(max(0, min(1, c)) * 255) for c in L.rgb)
                                                  for L in looks]}
         # blackout, with an optional fade time
@@ -517,6 +534,8 @@ class Engine:
                 cur["level"] = max(0.05, min(1.0, float(cfg["level"])))
             if name in ("blinder", "strobe") and valid_fx_color(cfg.get("color")):
                 cur["color"] = cfg["color"].lower()
+            if name in ("blinder", "strobe") and isinstance(cfg.get("groups"), dict):
+                cur["groups"] = {str(g)[:40]: m for g, m in cfg["groups"].items() if m in GROUP_FX_MODES and m != "on"}
             if name == "strobe":
                 if cfg.get("rate") in ("free", *STROBE_RATES):
                     cur["rate"] = cfg["rate"]
