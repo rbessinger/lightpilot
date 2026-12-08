@@ -70,6 +70,7 @@ def test_watcher_finds_the_newest_session(tmp_path):
     p.write_bytes(session(entry(row=1, title="First", start=1, played=1, end=9),
                           entry(row=2, title="Second", start=10, played=1)))
     os.utime(p, (time.time() + 5, time.time() + 5))
+    w._parsed_at = 0                      # skip the 3 s read throttle
     w.poll()
     assert [t["title"] for t in seen] == ["First", "Second"]
     w.poll()
@@ -166,14 +167,19 @@ def test_watcher_stays_light_with_long_history_and_reads_only_new_bytes(tmp_path
     assert reads == [], "no file reads while nothing changes"
     with real_open(live, "ab") as f:                       # Serato appends the next track
         f.write(entry(row=400, title="New one", start=500, played=1))
+    w._parsed_at = 0
     w.poll()
     assert seen[-1]["title"] == "New one"
-    assert sum(reads) < 400, f"only the appended bytes are read, got {sum(reads)}"
-    half = entry(row=401, title="Half", start=600, played=1)
-    with real_open(live, "ab") as f:                       # Serato mid-write
-        f.write(half[:20])
+    # Serato fills in an entry it wrote earlier (loaded, then played): same size, in place
+    data = bytearray(real_open(live, "rb").read())
+    w._parsed_at = 0
+    data += entry(row=401, title="Loaded", start=0, played=0)
+    real_open(live, "wb").write(bytes(data))
     w.poll()
-    with real_open(live, "ab") as f:
-        f.write(half[20:])
+    assert seen[-1]["title"] == "New one"
+    data = data[:len(data) - len(entry(row=401, title="Loaded", start=0, played=0))] + entry(row=401, title="Loaded", start=900, played=1)
+    real_open(live, "wb").write(bytes(data))
+    os.utime(live, (time.time() + 9, time.time() + 9))
+    w._parsed_at = 0
     w.poll()
-    assert seen[-1]["title"] == "Half"
+    assert seen[-1]["title"] == "Loaded", "in-place updates are seen"

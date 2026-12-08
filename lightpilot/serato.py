@@ -188,24 +188,17 @@ class SeratoWatcher:
         sig = (st.st_size, st.st_mtime)
         if sig == self._sig:
             return self.track
-        self._sig = sig
+        now = time.monotonic()
+        if self.track is not None and now - getattr(self, "_parsed_at", 0.0) < 3.0:
+            return self.track          # Serato writes in bursts: read at most every 3 s
+        self._sig, self._parsed_at = sig, now
+        # Serato updates entries in place (a track's start/played/end get filled in later),
+        # so the whole session is re-read. It's small, and only when it actually changed.
         with open(path, "rb") as f:
-            if self._off and st.st_size >= self._off:
-                f.seek(self._off - len(self._tail))
-                if f.read(len(self._tail)) != self._tail:
-                    self._reset()              # rewritten, not appended: start over
-                    f.seek(0)
-            else:
-                self._reset()
-                f.seek(0)
-            start = f.tell()
             buf = f.read()
-        used = parse_into(self._rows, self._order, buf)
-        self._off = start + used
-        if self._off:
-            f_tail_from = max(0, used - 32)
-            self._tail = buf[f_tail_from:used] if used else self._tail
-        t = now_playing([self._rows[k] for k in self._order])
+        rows, order = {}, []
+        parse_into(rows, order, buf)
+        t = now_playing([rows[k] for k in order])
 
         def key(x):
             return (x or {}).get("row"), (x or {}).get("title")

@@ -446,7 +446,7 @@ function hslHex(h, s, l) {
 }
 function build(s) {
   $('stage').innerHTML = s.cells.map((_, i) => `<div class="lamp" id="l${i}"></div>`).join('');
-  $('styles').innerHTML = `<button id="gv" onclick="cmd('genre_vibe', !(S && S.genre_vibe))">auto<small class="sub">by song</small></button>` +
+  $('styles').innerHTML = `<button id="gv" onclick="cmd('genre_vibe', !(S && S.genre_vibe))">auto<small class="sub">by music</small></button>` +
     s.styles.map(x => `<button data-style="${x}" onclick="cmd('style','${x}')">${(s.style_labels||{})[x]||x}</button>`).join('');
   buildManual(s);
   built = true;
@@ -624,7 +624,7 @@ async function poll() {
     if (S.warning) { $('warn').style.display = 'block'; $('warn').textContent = S.warning; }
 
   } catch (e) { $('out').textContent = 'disconnected'; }
-  setTimeout(poll, 70);
+  setTimeout(poll, document.hidden ? 1000 : 100);
 }
 poll();
 </script>

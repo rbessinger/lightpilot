@@ -71,6 +71,7 @@ class Show:
         self.midi = Midi(self)
         self.now = None               # the track on air in Serato
         self.clients = {}             # devices using the web pages: ip -> {ua, role, page, seen}
+        self._state_lock = threading.Lock()
         self.song_cues_fired = set()
 
     # ---------------------------------------------------------------- global settings + audio input
@@ -394,6 +395,21 @@ class Show:
             time.sleep(max(0, nxt - time.monotonic()))
             if time.monotonic() - nxt > 1:
                 nxt = time.monotonic()
+
+    def state_json(self) -> bytes:
+        """The live state as JSON, built at most every 50 ms however many pages are polling,
+        so extra phones, tablets and Rig Studio don't add work for the audio and light threads."""
+        now = time.monotonic()
+        c = getattr(self, "_state_cache", None)
+        if c and now - c[0] < 0.05:
+            return c[1]
+        with self._state_lock:
+            c = getattr(self, "_state_cache", None)
+            if c and time.monotonic() - c[0] < 0.05:
+                return c[1]
+            body = json.dumps(self.state(), separators=(",", ":")).encode()
+            self._state_cache = (time.monotonic(), body)
+            return body
 
     def state(self):
         e = self.engine
@@ -732,7 +748,7 @@ def serve(show: Show, port: int):
                 return self._json({"clients": sorted([c for c in show.clients.values() if now - c["seen"] < 30],
                                                      key=lambda c: c["ip"])})
             if path == "/state":
-                self._json(show.state())
+                self._send(200, show.state_json())
             elif path == "/api/rig":
                 self._json(show.rig_doc())
             elif path in ("/settings", "/settings/"):

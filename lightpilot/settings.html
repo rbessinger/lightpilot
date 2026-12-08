@@ -119,15 +119,11 @@
   </div>
 </div>
 
-<h2>Serato</h2>
+<h2>Auto vibe</h2>
 <div class="card">
-  <label class="toggle"><input type="checkbox" id="ser"> Follow what's playing in Serato</label>
-  <p class="help">Reads Serato's history log on this computer (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
-  <label class="toggle" style="margin-top:10px"><input type="checkbox" id="gvib"> Let each song's genre move the vibe</label>
-  <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (an Opener set never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
-  <label class="toggle" style="margin-top:10px"><input type="checkbox" id="avib"> No song info? Let the music's energy move the vibe</label>
-  <p class="help">With CDJs, another DJ app or a live band (nothing from Serato), LightPilot listens instead: four-on-the-floor kicks, tempo and brightness. It only moves after the mood holds for about 16 seconds. Uses the same on/off as "genre" above.</p>
-  <p class="help" id="serNow"></p>
+  <label class="toggle"><input type="checkbox" id="gvib"> Let the music move the vibe</label>
+  <p class="help">LightPilot listens to the music (four-on-the-floor kicks, tempo and brightness) and moves the vibe around your starting vibe: calmer for slow songs, bigger for dance tracks. An Opener set never turns into a rave. It only moves after the mood holds for about 16 seconds. Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
+  <p class="help">For the best results with Serato, share its audio: Setup, Audio, "Make Audio Output Available to Other Applications", then pick Automatic or Serato above.</p>
 </div>
 
 <h2>Lighting and safety</h2>
@@ -243,7 +239,7 @@ function render() {
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
   if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }
   $('auto').checked = s.auto_update;
-  renderPins(); $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('avib').checked = s.audio_vibe !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+  renderPins(); $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
 $('input').onchange = e => save({ audio_input: e.target.value || null });
 $('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
@@ -255,10 +251,8 @@ $('max').onchange = e => save({ master_max: e.target.value / 100 });
 $('mv').oninput = e => $('mvV').textContent = e.target.value + '%';
 $('mv').onchange = e => save({ mover_range: e.target.value / 100 });
 $('auto').onchange = e => save({ auto_update: e.target.checked });
-$('ser').onchange = e => save({ serato: e.target.checked });
 $('gvib').onchange = e => save({ genre_vibe: e.target.checked });
 $('agc').onchange = e => save({ auto_gain: e.target.checked });
-$('avib').onchange = e => save({ audio_vibe: e.target.checked });
 async function setPin(key, val) {
   await save({ [key]: val });
   if (key === 'pin' && val) await fetch('/api/login', {method:'POST', body: JSON.stringify({pin: val})});   // keep this device signed in
@@ -305,7 +299,6 @@ async function meter() {
     $('agcV').textContent = au.agc ? '+' + Math.round(20 * Math.log10(Math.max(1, au.agc))) + ' dB' : '–';
     $('lockV').textContent = Math.round((au.kick_lock || 0) * 100) + '%';
     $('enV').textContent = Math.round((au.energy || 0) * 100) + '%'; $('moodV').textContent = au.mood || '–';
-    $('serNow').innerHTML = s.now_playing ? `Now playing: <b>${s.now_playing.artist || ''} - ${s.now_playing.title || ''}</b> (${s.now_playing.genre || 'no genre'}, ${s.now_playing.bpm || '?'} BPM)` : 'No track from Serato yet (Serato runs on this computer and a track is playing).';
     $('hist').innerHTML = s.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>') || '–';
   } catch (e) {}
   try {

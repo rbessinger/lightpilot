@@ -22,7 +22,7 @@ DEFAULTS = {
     "strobe_limit": "full",     # full | gentle (slower, no drop strobes) | off (no strobing anywhere)
     "mover_range": 0.6,         # how big autopilot movements are
     "auto_update": True,        # install updates when LightPilot opens
-    "serato": True,             # follow what's playing in Serato (title, BPM, genre)
+    "serato": False,            # follow Serato's history log (title, BPM, genre): switched off for now, see SERATO_FOLLOW
     "genre_vibe": True,         # let each song's genre move the vibe (calm / party / peak) around the starting vibe
     "midi": {"port": None, "map": []},   # MIDI controller and its learned mappings
     "routes": {},               # per-universe DMX output; empty = everything to the USB interface
@@ -34,6 +34,9 @@ DEFAULTS = {
     "deck": {"model": "mk2", "keys": {}},   # Stream Deck layout from the Mapping page: key index -> action id
 }
 DECK_MODELS = {"mini": 6, "mk2": 15, "plus": 8, "neo": 8, "xl": 32, "pedal": 3}
+# Reading Serato's history while a set plays was too heavy on some DJ laptops. Off until it's
+# reworked; LightPilot uses Serato's audio output instead (beat, energy and auto vibe from the sound).
+SERATO_FOLLOW = False
 CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
 
@@ -64,7 +67,9 @@ def validate(s: dict) -> dict:
                 out[k] = v
         elif k == "audio_input":
             out[k] = str(v) if v not in (None, "", "auto") else None
-        elif k in ("auto_update", "serato", "genre_vibe", "auto_gain", "audio_vibe"):
+        elif k == "serato":
+            out[k] = bool(v) and SERATO_FOLLOW
+        elif k in ("auto_update", "genre_vibe", "auto_gain", "audio_vibe"):
             out[k] = bool(v)
         elif k in ("pin", "mc_pin"):
             v = "".join(ch for ch in str(v or "") if ch.isdigit())[:8]

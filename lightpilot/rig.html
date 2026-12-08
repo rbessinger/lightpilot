@@ -292,7 +292,7 @@ document.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- 3D scene
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));   // sharp enough, much lighter on laptops
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050508);
@@ -352,8 +352,13 @@ function spawn(c, x, y, z, vx, vy, vz, life, size, a, grow = 0) {
   const i = c.next; c.next = (c.next + 1) % c.n;
   c.pos.set([x, y, z], i * 3); c.vel.set([vx, vy, vz], i * 3);
   c.age[i] = 0; c.life[i] = life; c.size[i] = size; c.max[i] = a; c.grow[i] = grow;
+  c.busyUntil = Math.max(c.busyUntil || 0, performance.now() / 1000 + life + 0.5);
 }
 function stepCloud(c, dt, { drag = 0.6, rise = 0, gravity = 0, floor = 0 } = {}) {
+  if (!c.busyUntil || performance.now() / 1000 > c.busyUntil + 0.2) {   // nothing alive: skip the work
+    if (c.busyUntil) { c.alpha.fill(0); c.pts.geometry.attributes.alpha.needsUpdate = true; c.busyUntil = 0; }
+    return;
+  }
   for (let i = 0; i < c.n; i++) {
     if (c.age[i] > c.life[i]) { c.alpha[i] = 0; continue; }
     c.age[i] += dt;
@@ -1235,7 +1240,7 @@ function renderScenes() {
      <button class="btn small" data-up="${i}">↑</button>
      <button class="btn small" data-del="${s.name}">Delete</button></div>
      <div class="cuemeta"><input data-note="${s.name}" placeholder="Note for the MC / run of show (e.g. after the toast)" value="${(s.note || '').replace(/"/g, '&quot;')}">
-     <input data-song="${s.name}" placeholder="Fire when Serato plays... (song or artist, optional)" value="${(s.song || '').replace(/"/g, '&quot;')}"></div>`).join('') || '<p class="muted">No cues yet.</p>';
+     </div>`).join('') || '<p class="muted">No cues yet.</p>';
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.up; if (i === 0) return;
     const sc = rig.scenes.slice(); [sc[i - 1], sc[i]] = [sc[i], sc[i - 1]];
@@ -1279,7 +1284,7 @@ async function poll() {
     if (state.fixtures) { let i = 0; cellIndex = {}; for (const [n, c] of Object.entries(state.fixtures)) { cellIndex[n] = i; i += c.length; } }
     if (Math.random() < 0.15) { renderScenesActive(); }
   } catch (e) {}
-  setTimeout(poll, 70);
+  setTimeout(poll, document.hidden ? 1000 : 120);
 }
 let lastScene, lastPos;
 function renderScenesActive() {
