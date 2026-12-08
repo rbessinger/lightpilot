@@ -52,10 +52,12 @@ def _adat(data: bytes) -> dict:
     return out
 
 
-def parse_session(buf: bytes) -> list[dict]:
-    """All tracks in a session, merged by row, in the order they first appeared."""
-    rows, order = {}, []
+def parse_into(rows: dict, order: list, buf: bytes) -> int:
+    """Merge the complete chunks in buf into rows/order. Returns how many bytes were used
+    (a chunk Serato is still writing is left for next time)."""
+    off = 0
     for tag, data in _chunks(buf):
+        off += 8 + len(data)
         if tag != b"oent":
             continue
         for t2, d2 in _chunks(data):
@@ -67,6 +69,13 @@ def parse_session(buf: bytes) -> list[dict]:
                 rows[key] = {}
                 order.append(key)
             rows[key].update({k: v for k, v in e.items() if v not in ("", None)})
+    return off
+
+
+def parse_session(buf: bytes) -> list[dict]:
+    """All tracks in a session, merged by row, in the order they first appeared."""
+    rows, order = {}, []
+    parse_into(rows, order, buf)
     return [rows[k] for k in order]
 
 
@@ -82,8 +91,19 @@ def now_playing(tracks: list[dict]) -> dict | None:
 
 
 def latest_session(folder: str = SESSIONS) -> str | None:
-    files = glob.glob(os.path.join(folder, "*.session"))
-    return max(files, key=os.path.getmtime) if files else None
+    """Newest session file. One directory read (no stat per file in Python), so it stays cheap
+    even with years of history."""
+    best, best_t = None, -1.0
+    try:
+        with os.scandir(folder) as it:
+            for e in it:
+                if e.name.endswith(".session"):
+                    t = e.stat().st_mtime
+                    if t > best_t:
+                        best, best_t = e.path, t
+    except OSError:
+        return None
+    return best
 
 
 # ------------------------------------------------------------------ genre -> vibe
@@ -123,32 +143,77 @@ def vibe_for_mood(e: str, base: str) -> str:
 
 
 class SeratoWatcher:
-    """Polls the newest session file and calls on_track(track) when the on-air track changes."""
+    """Follows the newest session file and calls on_track(track) when the on-air track changes.
 
-    def __init__(self, on_track, folder: str = SESSIONS, interval: float = 1.5):
+    Kept light on purpose, because it runs next to Serato during a set: one stat per poll when
+    nothing changed, a folder scan only when the folder changes (or every 30 s), and only the
+    bytes Serato appended since last time are read and parsed."""
+
+    def __init__(self, on_track, folder: str = SESSIONS, interval: float = 2.0):
         self.on_track, self.folder, self.interval = on_track, folder, interval
         self.track = None
         self.path = None
-        self._mtime = 0.0
+        self._sig = None             # (size, mtime) of the session file last time
+        self._dir_mtime = None
+        self._scanned = 0.0
+        self._reset()
         self.running = False
 
+    def _reset(self):
+        self._rows, self._order, self._off, self._tail = {}, [], 0, b""
+
+    def _current_path(self):
+        try:
+            dm = os.stat(self.folder).st_mtime
+        except OSError:
+            return None
+        now = time.monotonic()
+        if self.path is None or dm != self._dir_mtime or now - self._scanned > 30:
+            self._dir_mtime, self._scanned = dm, now
+            p = latest_session(self.folder)
+            if p != self.path:
+                self.path, self._sig = p, None
+                self._reset()
+        return self.path
+
     def poll(self):
-        path = latest_session(self.folder)
+        path = self._current_path()
         if not path:
             return None
-        mtime = os.path.getmtime(path)
-        if path == self.path and mtime == self._mtime:
+        try:
+            st = os.stat(path)
+        except OSError:
+            self.path = None
+            return None
+        sig = (st.st_size, st.st_mtime)
+        if sig == self._sig:
             return self.track
-        self.path, self._mtime = path, mtime
+        self._sig = sig
         with open(path, "rb") as f:
-            t = now_playing(parse_session(f.read()))
+            if self._off and st.st_size >= self._off:
+                f.seek(self._off - len(self._tail))
+                if f.read(len(self._tail)) != self._tail:
+                    self._reset()              # rewritten, not appended: start over
+                    f.seek(0)
+            else:
+                self._reset()
+                f.seek(0)
+            start = f.tell()
+            buf = f.read()
+        used = parse_into(self._rows, self._order, buf)
+        self._off = start + used
+        if self._off:
+            f_tail_from = max(0, used - 32)
+            self._tail = buf[f_tail_from:used] if used else self._tail
+        t = now_playing([self._rows[k] for k in self._order])
+
         def key(x):
             return (x or {}).get("row"), (x or {}).get("title")
         if t and key(t) != key(self.track):
-            self.track = t
-            self.on_track(t)
+            self.track = dict(t)
+            self.on_track(self.track)
         elif t:
-            self.track = t
+            self.track = dict(t)
         return self.track
 
     def start(self):

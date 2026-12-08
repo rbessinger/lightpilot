@@ -130,3 +130,50 @@ def test_music_energy_moves_the_vibe_without_serato(tmp_path):
     show.now = {"title": "x"}                     # Serato knows the song: genre wins
     show._audio_vibe({"mood": "peak", "silent_for": 0})
     assert show.engine.style == "opener"
+
+
+def test_watcher_stays_light_with_long_history_and_reads_only_new_bytes(tmp_path, monkeypatch):
+    for i in range(1500):                                   # years of old sessions
+        (tmp_path / f"{i}.session").write_bytes(session(entry(row=1, title=f"Old {i}", start=1, played=1, end=2)))
+    old = time.time() - 3600
+    for i in range(1500):
+        os.utime(tmp_path / f"{i}.session", (old, old))
+    live = tmp_path / "9999.session"
+    body = session(*[entry(row=r, title=f"T{r}", start=r, played=1, end=r + 1) for r in range(1, 400)])
+    live.write_bytes(body)
+    seen = []
+    w = serato.SeratoWatcher(seen.append, folder=str(tmp_path))
+    w.poll()
+    reads = []
+    real_open = open
+
+    def counting_open(path, mode="r", *a, **k):
+        f = real_open(path, mode, *a, **k)
+        if "b" in mode:
+            orig = f.read
+            def rd(n=-1):
+                b = orig(n)
+                reads.append(len(b))
+                return b
+            f.read = rd
+        return f
+    import builtins
+    monkeypatch.setattr(builtins, "open", counting_open)
+    t0 = time.perf_counter()
+    for _ in range(50):
+        w.poll()                                            # nothing changed
+    assert (time.perf_counter() - t0) / 50 < 0.005, "an idle poll must be nearly free"
+    assert reads == [], "no file reads while nothing changes"
+    with real_open(live, "ab") as f:                       # Serato appends the next track
+        f.write(entry(row=400, title="New one", start=500, played=1))
+    w.poll()
+    assert seen[-1]["title"] == "New one"
+    assert sum(reads) < 400, f"only the appended bytes are read, got {sum(reads)}"
+    half = entry(row=401, title="Half", start=600, played=1)
+    with real_open(live, "ab") as f:                       # Serato mid-write
+        f.write(half[:20])
+    w.poll()
+    with real_open(live, "ab") as f:
+        f.write(half[20:])
+    w.poll()
+    assert seen[-1]["title"] == "Half"
