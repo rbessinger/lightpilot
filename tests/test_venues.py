@@ -73,3 +73,28 @@ def test_co2_blast_hold_cutoff_auto_and_venue_block():
     assert e.sfx_levels()["co2"] == 0.0, "venue said no"
     prof = load_profile(os.path.join(ROOT, "profiles", "generic_co2_jet_1ch.json"))
     assert prof.sfx == ["co2"] and prof.kind == "sfx"
+
+
+def test_new_show_empty_copy_and_new_venue(tmp_path):
+    import shutil, os
+    from lightpilot.app import Show
+    from lightpilot.fixtures import load_patch
+    from lightpilot.output import NullOutput
+    from conftest import ROOT, SNAP
+    shutil.copytree(os.path.join(ROOT, "shows"), tmp_path / "shows")
+    shutil.copytree(os.path.join(ROOT, "profiles"), tmp_path / "profiles")
+    path = str(tmp_path / "shows" / "wedding_demo.json")
+    show = Show(load_patch(path), NullOutput(), "club", show_path=path)
+    fn = show.new_show("Blank Room", "empty")
+    assert fn == "blank_room.json" and show.fixtures == [] and show.engine.scenes == []
+    show.engine.render(SNAP)                                  # an empty rig still runs
+    show.load_show("wedding_demo.json")
+    n = len(show.fixtures)
+    fn = show.new_show("Grand Ballroom", "current", venue="The Grand Ballroom")
+    assert len(show.fixtures) == n and show.venue()["name"] == "The Grand Ballroom" and show.venue()["fog"] is True
+    assert len(show.engine.scenes) > 0
+    fn = show.new_show("From demo", "wedding_demo.json")
+    assert len(show.fixtures) == n
+    import pytest
+    with pytest.raises(ValueError):
+        show.new_show("Grand Ballroom", "empty")

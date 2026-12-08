@@ -2,6 +2,10 @@
 
 ## 0.7 (public beta)
 
+- **Serato history following switched off** (it slowed some DJ laptops during a set). LightPilot runs from Serato's audio out, and auto vibe goes by the music's energy.
+- **Lighter on the computer:** the live state is built once for all open pages, pages poll less in the background, and the 3D previs renders lighter.
+- **+ New show** (empty stage, a copy of this show, or a copy of another) and **+ New venue** (same rig, fresh venue info) in Settings.
+- **Easier 3D placement:** tap the stage to place new fixtures, snap to 0.5 m or 0.25 m, a position readout while dragging, drop lines to the floor, arrow-key nudging, and one-tap Floor / Stand / Truss heights.
 - **Mapping page** for MIDI (tap an action, press a pad; live green highlight) and Stream Deck (visual layout for every model, starter layouts, copy-ready addresses, Try it). Cues and positions can be mapped by name.
 - **Per-fixture button rules:** each fixture can ignore, go dark, or swap behavior on Blinder, Strobe and Blackout, and house or aisle lights can stay on through Blackout.
 - **Open source** under the MIT license. New README, user manual, controllers guide and hardware list, plus issue forms.

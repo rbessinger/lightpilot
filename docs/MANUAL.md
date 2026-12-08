@@ -109,8 +109,6 @@ From top to bottom on a phone:
 - the current **effect** and the **beat** count;
 - the input level meter.
 
-**Now playing.** The song title, artist and BPM from Serato, when available.
-
 **Performance.** **BLINDER**, **STROBE** and **BLACKOUT** work like console flash buttons. The small line under each shows its mode. Under **Button settings** you can set, per button:
 
 - **Flash** (on while held), **Toggle** (tap on, tap off) or **Bump** (on for 1, 2, 4, 8 or 16 beats, then off by itself);
@@ -135,7 +133,7 @@ From top to bottom on a phone:
 
 **Autopilot.** **AUTO** turns autopilot on or off (off = manual color). **NEXT LOOK** picks a new palette, effects and movement now. **ALL AUTO** lets go of everything you're holding (palette, effect, movement, color category, harmony). It lights up when autopilot is fully in charge.
 
-**Vibe.** **auto** (by song) follows the music. The vibes set the strobe budget, speed and brightness:
+**Vibe.** **auto** (by music) follows the music's energy. The vibes set the strobe budget, speed and brightness:
 
 | Vibe | Character |
 | --- | --- |
@@ -167,7 +165,11 @@ Rig Studio is where you build the rig, address it, and program cues and position
 
 - **Orbit:** drag. **Zoom:** scroll or pinch. **Front / Top / 3D** jump to a camera angle.
 - **Select:** tap a fixture. Tap more to add them, Cmd/Ctrl+A selects everything, and tapping empty space clears the selection.
-- **Move:** drag a fixture across the floor. With several selected, they move together. Hold **Shift** while dragging to raise or lower them.
+- **Move:** drag a fixture across the floor. With several selected, they move together. Hold **Shift** while dragging to raise or lower them, and **Alt** for fine steps. A readout shows X, Z and height while you drag, and selected fixtures get a dashed line down to a marker on the floor, so you can see exactly where they stand.
+- **Snap** (top right): 0.5 m, 0.25 m or off.
+- **Arrow keys** nudge the selection (left/right, back/front), **Shift+↑/↓** or Page Up/Down change height, and **Alt** gives 10 cm steps.
+- **Floor / Stand / High stand / Truss** buttons in the editor set height in one tap (truss-height movers are hung automatically).
+- **Top** view is the easiest way to lay out a rig.
 - The previs shows each fixture by type:
   - pars and washes: soft wide beams;
   - spots: a hard beam with a gobo on the floor (rotating or shaking when the music does it; blurred when the focus is soft);
@@ -208,7 +210,7 @@ The same three settings are in the bulk editor.
 
 ### Add tab
 
-- **Library:** about 200 real fixtures. Filter by type (par, moving wash, moving spot, beam, bar, blinder, strobe, fog/FX) and brand, or search. Pick a **mode** and a **quantity**, plus a placement (front line, back truss, floor uplights, side stands), and **Add**. They're addressed into the next free channels.
+- **Library:** about 200 real fixtures. Filter by type (par, moving wash, moving spot, beam, bar, blinder, strobe, fog/FX) and brand, or search. Pick a **mode** and a **quantity**, plus a placement (front line, back truss, floor uplights, side stands, or **Tap the stage to place each one**), and **Add**. They're addressed into the next free channels. With tap to place, the view switches to Top, and each tap on the stage drops the next new fixture there, at the height you pick in the bar (floor, stand, high stand, truss).
 - **Build a fixture:** for anything not in the library.
   1. Paste the channel list from its manual, one channel per line (`CH1 Pan`, `CH4 Color wheel`, `CH6 Strobe 0-7 open`).
   2. Press **Read channels**. LightPilot guesses each channel's job (color, dimmer, strobe, pan/tilt with fine, zoom, focus, gobo, gobo rotation, prism, prism rotation, fog, haze, fan, bubbles, sparks, CO2) and the fixture type.
@@ -275,7 +277,6 @@ Cues are moments: Grand entrance, First dance, Cake cutting, Open dance floor, a
 
 - **GO** runs the cues in order, **BACK** steps back, and **RELEASE** fades back to autopilot.
 - **Note:** what's happening and who to wait for. It's shown on the run-of-show page.
-- **Song:** type part of a title or artist. When Serato plays that song, the cue fires by itself, once per play. For example, "Perfect" for the first dance.
 
 The **Run of show** page (`/show`) is made for an MC or planner on a phone. It shows what's on now, what's next with its note, one big **GO**, **Back**, and **Back to party**. With an MC PIN set, that's all they can reach.
 
@@ -285,7 +286,7 @@ The **Run of show** page (`/show`) is made for an MC or planner on a phone. It s
 
 A **show** is one file: the rig, the patch, cues, positions, button settings, effects-machine settings and the venue. Settings, **Show and venue**:
 
-- **Load** any saved show, or **Save as new** to keep a copy per venue or client. The last show used opens at startup.
+- **Load** any saved show. **+ New show** starts one from an empty stage, a copy of this show, or a copy of any other show. **+ New venue** keeps your rig, cues and button settings and starts fresh venue info under the new name. **Save as new** keeps a copy under another name. The last show used opens at startup.
 - **Venue name and notes** (load-in door, power, house lights, contact, curfew) appear on the controller.
 - **Allowed machines:** untick fog, haze, cold sparks, bubbles or CO2 for venues that don't allow them, for example because of smoke detectors. Blocked machines never get a signal, and their controls are hidden with a note.
 - **Venue strobe rule** and **brightness cap:** the stricter of these and the global settings wins.
@@ -303,7 +304,7 @@ Settings apply to every show and are saved on the computer running LightPilot.
   - **Auto-gain:** brings quiet inputs up and never boosts silence;
   - **Input gain**;
   - **Room noise:** sound below this counts as silence; raise it with a mic in a loud room.
-- **Serato:** follow what's playing, let each song move the vibe, and the energy-based vibe when there's no song info.
+- **Auto vibe:** let the music's energy move the vibe.
 - **Lighting and safety:** strobe limit, brightness ceiling, moving-head movement size, starting vibe.
 - **MIDI controller:** device and MIDI learn ([Controllers](CONTROLLERS.md)).
 - **DMX output:**
@@ -322,8 +323,8 @@ See [Hardware](HARDWARE.md#getting-the-music-in) for audio sources. A few things
 
 - **Auto-gain** is on by default. With a mic across the room or a low line level, it raises the level (up to about +24 dB) so the kick is found the same way everywhere. It only adjusts while music is playing.
 - **Kick lock:** the green dot next to BPM means the beat grid is locked to the kick drum. Music without a steady kick (ballads, live jazz) runs on softer, slower looks, and that's expected.
-- **Serato** (same computer): LightPilot reads Serato's history log, so there's nothing to set up in Serato. Each track's BPM corrects half-time and double-time mistakes, and its genre can move the vibe.
-- **Auto vibe** moves around your **starting vibe** and never far from it. With Serato it goes by genre and BPM. Without song info it goes by the music's energy (kick density, tempo, brightness), and only after the mood has held for about 16 seconds. An Opener set never turns into a Rave.
+- **Serato:** share its audio (Setup, Audio, "Make Audio Output Available to Other Applications") and pick Automatic or Serato as the input. Reading Serato's song history is switched off in this beta: it was too heavy on some DJ laptops during a set.
+- **Auto vibe** moves around your **starting vibe** and never far from it, going by the music's energy (kick density, tempo, brightness), and only after the mood has held for about 16 seconds. An Opener set never turns into a Rave.
 
 ---
 
@@ -374,7 +375,7 @@ Everything lives in the LightPilot folder (`~/LightPilot` on Mac and Linux, `%US
 | Wrong light responds | Run the **Patch test** (Rig Studio, Patch). Check each fixture's address and DMX mode against the patch. |
 | Colors are wrong on one fixture | Its DMX mode on the fixture doesn't match the mode in the show. Check with the **Channel tester**. |
 | Yellow "No audio detected" | Check the input and level in Settings. On a Mac, allow the microphone (System Settings, Privacy & Security, Microphone, LightPilot). The lights keep running a dim warm look meanwhile. |
-| BPM wrong or never locks | Use a cleaner source (Serato's virtual audio or a line input). Make sure Serato is following, so the track BPM corrects half or double time. Raise **Room noise** if it's a mic in a loud room. |
+| BPM wrong or never locks | Use a cleaner source (Serato's virtual audio or a line input). Raise **Room noise** if it's a mic in a loud room. |
 | Phone can't connect | Use the same Wi-Fi as the computer. Some venue networks block devices from seeing each other: use a travel router or the computer's hotspot. On Windows, allow Python on Private networks in the firewall. |
 | "Enter the PIN" on your phone | A control PIN is set. Enter it once per device, or clear it in Settings on the computer. |
 | An update misbehaves | **Undo last update** on the start page. |
@@ -386,6 +387,6 @@ Everything lives in the LightPilot folder (`~/LightPilot` on Mac and Linux, `%US
 
 - Most USB interfaces and Art-Net/sACN nodes are implemented to their published protocols, but haven't been confirmed on real hardware yet.
 - Drop detection is strongest on dance music with a clear kick. Very soft sets mostly stay in ambient and groove looks.
-- Serato song info needs Serato on the same computer. Other DJ apps work through audio only.
+- Song names from Serato are switched off for now; everything runs from the audio.
 - One MIDI device at a time.
 - Ableton Link, the GDTF Share download and Windows-specific paths have had less real-world testing than the Mac.

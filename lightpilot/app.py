@@ -172,6 +172,36 @@ class Show:
         settings_mod.save(self.settings, self.settings_path)
         return os.path.basename(path)
 
+    def new_show(self, name: str, start: str = "empty", venue: str | None = None) -> str:
+        """Make a new show file and switch to it.
+        start: "empty" (no fixtures), "current" (this show's rig, cues and positions) or another show's file."""
+        name = (name or "").strip()
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+        if not slug:
+            raise ValueError("give it a name")
+        folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+        path = os.path.join(folder, slug + ".json")
+        if os.path.exists(path):
+            raise ValueError(f"there's already a show called {slug}.json")
+        if start == "current":
+            doc = copy.deepcopy(self.rig_doc_raw())
+        elif start == "empty":
+            doc = {"stage": copy.deepcopy(self.doc.get("stage", {"width": 10, "depth": 6, "height": 4})),
+                   "fixtures": [], "scenes": [], "positions": []}
+        else:
+            src = os.path.normpath(os.path.join(folder, os.path.basename(start)))
+            with open(src) as f:
+                doc = json.load(f)
+        doc["name"] = name
+        doc["venue"] = validate_venue({"name": venue if venue is not None else (doc.get("venue") or {}).get("name", "")})
+        fixtures_from_dict(doc, folder)                    # make sure it loads before writing it
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(doc, f, indent=1)
+        os.replace(tmp, path)
+        self.load_show(os.path.basename(path))
+        return os.path.basename(path)
+
     def rig_doc_raw(self) -> dict:
         d = dict(self.doc)
         d["scenes"], d["positions"] = self.engine.scenes, self.engine.positions
@@ -917,6 +947,9 @@ def serve(show: Show, port: int):
                 if path == "/api/shows/load":
                     show.load_show(d.get("file", ""))
                     return self._json({"ok": True, "shows": show.list_shows(), "venue": show.venue()})
+                if path == "/api/shows/new":
+                    fn = show.new_show(d.get("name", ""), d.get("start", "empty"), d.get("venue"))
+                    return self._json({"ok": True, "file": fn, "shows": show.list_shows(), "venue": show.venue()})
                 if path == "/api/shows/saveas":
                     fn = show.save_show_as(d.get("name", ""))
                     return self._json({"ok": True, "file": fn, "shows": show.list_shows()})

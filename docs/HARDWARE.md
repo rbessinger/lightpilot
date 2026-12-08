@@ -74,7 +74,7 @@ Use the **Settings > Audio** input list. **Automatic** picks Serato's virtual au
 | **Computer microphone** | Pick the built-in mic. | Works. Auto-gain brings a distant mic up. Raise **Room noise** in a loud room so speeches still read as quiet. |
 | **Ableton Link** | Optional (`pip install LinkPython-extern`). Turn Link on in your DJ software. | Exact tempo and beat phase on top of the audio. |
 
-**Serato song info** (title, BPM and genre for auto vibe and song-triggered cues) is read from Serato's history files on the same computer. It works with Serato DJ Pro's history format. Other DJ apps still work through the audio, just without song names.
+Everything runs from the audio, so any DJ software, CDJs or a live band work the same way. (Reading song names from Serato's history is switched off in this beta.)
 
 ## MIDI controllers
 

@@ -17,7 +17,7 @@ LightPilot listens to the music. It finds the beat and the song sections: intro,
 ## What it does
 
 - **Autopilot that follows the music.** Kick-drum beat tracking, input auto-gain, and section detection. A library of 274 palettes, 161 effects and 133 moving-head movements, chosen to fit the song. Groups get colors that go together, and white is saved for accents.
-- **Five vibes:** Intro, Opener, Club, Rave and Sicko Mode. They set the strobe budget, speed and brightness. **Auto vibe** follows each song's genre (from Serato) or the music's own energy.
+- **Five vibes:** Intro, Opener, Club, Rave and Sicko Mode. They set the strobe budget, speed and brightness. **Auto vibe** follows the music's own energy.
 - **Phone, tablet and laptop control** on the same Wi-Fi, for as many devices as you like. Includes a light and dark theme, an optional PIN, and an MC-only run-of-show page.
 - **Console-style buttons:** blinder, strobe and blackout, each set to flash, toggle or bump. You choose what each fixture group does while they're on.
 - **Rig Studio:** a 3D previs that shows fog, haze, CO2, bubbles and sparks. It also covers patching, bulk fixture editing, cues and positions, and load-in checks.
@@ -25,7 +25,7 @@ LightPilot listens to the music. It finds the beat and the song sections: intro,
 - **Moving heads:** pan/tilt limits, hung and reversed mounting, and zoom that breathes with the phrase. Focus, gobos (rotating and shaking) and prism all follow the music.
 - **Effects machines:** fog (blast thickness, timer, auto on drops), haze and fan, bubbles, armed cold sparks, and CO2 (with a hold cutoff). Per-venue rules can block any of them.
 - **Control from anything:** MIDI pads and faders (with MIDI learn), Stream Deck through Bitfocus Companion, OSC, and plain HTTP.
-- **Serato aware:** shows the song on air, uses its BPM, and fires cues on specific songs (first dance, grand entrance).
+- **Works with Serato's audio out**, an audio interface, or the computer's microphone.
 - **Updates itself** at launch, with one-click undo.
 
 <p align="center">

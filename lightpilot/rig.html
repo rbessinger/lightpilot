@@ -28,6 +28,12 @@
   #hud .pill { background:rgba(20,20,28,.8); border:1px solid var(--line); border-radius:99px; padding:4px 10px; font-size:12px; color:var(--dim); }
   #hint { position:absolute; left:12px; bottom:12px; font-size:12px; color:var(--dim); background:rgba(20,20,28,.75); padding:6px 10px; border-radius:8px; }
   #viewbtns { position:absolute; right:12px; top:12px; display:flex; gap:6px; }
+  #snapBtn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #placeBar { position:absolute; left:50%; top:12px; transform:translateX(-50%); display:flex; gap:8px; align-items:center; background:rgba(20,20,28,.92);
+    border:1px solid var(--accent); border-radius:12px; padding:8px 12px; font-size:13px; color:#fff; z-index:5; }
+  #placeBar select { background:#0f0f14; color:#fff; border:1px solid #2a2a36; border-radius:8px; padding:4px 6px; }
+  #readout { position:absolute; pointer-events:none; font:600 12px ui-monospace, Menlo, monospace; color:#fff; background:rgba(0,0,0,.75); padding:4px 8px; border-radius:6px; transform:translate(14px, -28px); z-index:4; }
+  .hidden { display:none !important; }
   aside { border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
   .tabs { display:flex; border-bottom:1px solid var(--line); }
   .tabs button { flex:1; background:none; border:0; color:var(--dim); padding:12px 4px; font-weight:600; font-size:13px; border-bottom:2px solid transparent; cursor:pointer; }
@@ -118,8 +124,13 @@
       <button class="btn small" data-cam="front">Front</button>
       <button class="btn small" data-cam="top">Top</button>
       <button class="btn small" data-cam="persp">3D</button>
+      <button class="btn small" id="snapBtn" title="Snap positions to a grid while dragging, tapping and nudging">Snap 0.5 m</button>
     </div>
-    <div id="hint">Drag to orbit, pinch or scroll to zoom. Tap fixtures to select (tap more to add, Cmd/Ctrl+A for all). Drag to move them together; hold Shift while dragging to raise or lower.</div>
+    <div id="placeBar" class="hidden"><span id="placeTxt"></span>
+      <select id="placeH"><option value="0.15">on the floor</option><option value="1.8" selected>on a stand (1.8 m)</option><option value="2.4">high stand (2.4 m)</option><option value="4">on the truss (4 m)</option></select>
+      <button class="btn small" id="placeDone">Done</button></div>
+    <div id="readout" class="hidden"></div>
+    <div id="hint">Drag to orbit, pinch or scroll to zoom. Tap fixtures to select (tap more to add, Cmd/Ctrl+A for all). Drag to move them; Shift-drag to raise or lower. Arrow keys nudge (Shift+↑↓ for height). Top view is easiest for laying out.</div>
   </div>
   <aside>
     <div class="tabs">
@@ -169,6 +180,7 @@
               <option value="truss">Line on back truss</option>
               <option value="floor">Uplights on floor (back wall)</option>
               <option value="sides">Pairs on side stands</option>
+              <option value="tap">Tap the stage to place each one</option>
             </select></div>
         </div>
         <div class="row"><button class="btn primary" id="addGo">Add fixtures</button></div>
@@ -539,11 +551,83 @@ function moverAngles(f, pt) {
   const flip = f.hung ? -1 : 1;
   return { yaw: (pan - 0.5) * (f.pan_range || 540) * flip, aim: (tilt - 0.62) * (f.tilt_range || 270) * 0.5 * flip };
 }
+// ---------------------------------------------------------------- placement helpers
+// a line down to the floor and a floor marker under selected fixtures, so depth is easy to judge
+const dropMat = new THREE.LineDashedMaterial({ color:0xff3c5a, dashSize:.12, gapSize:.08, transparent:true, opacity:.85 });
+const markGeo = new THREE.RingGeometry(.16, .22, 32);
+const markMat = new THREE.MeshBasicMaterial({ color:0xff3c5a, side:THREE.DoubleSide, transparent:true, opacity:.85 });
+function dropFor(o) {
+  if (!o.drop) {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]);
+    o.drop = new THREE.Line(g, dropMat); o.mark = new THREE.Mesh(markGeo, markMat); o.mark.rotation.x = -Math.PI / 2;
+    fxGroup.add(o.drop); fxGroup.add(o.mark);
+  }
+  return o;
+}
+function updateDrop(f) {
+  const o = fxObjs[f.name]; if (!o) return;
+  const on = selected.has(f.name) && f.y > 0.25;
+  dropFor(o); o.drop.visible = o.mark.visible = on;
+  if (!on) return;
+  o.drop.geometry.setFromPoints([new THREE.Vector3(f.x, f.y, f.z), new THREE.Vector3(f.x, 0.01, f.z)]);
+  o.drop.computeLineDistances(); o.mark.position.set(f.x, 0.012, f.z);
+}
+let snapStep = 0.5;
+try { const v = localStorage.getItem('lp-snap'); if (v !== null) snapStep = +v; } catch (e) {}
+function renderSnap() { $('snapBtn').textContent = snapStep ? `Snap ${snapStep} m` : 'Snap off'; $('snapBtn').classList.toggle('on', !!snapStep); }
+$('snapBtn').onclick = () => { snapStep = snapStep === 0.5 ? 0.25 : snapStep === 0.25 ? 0 : 0.5; try { localStorage.setItem('lp-snap', snapStep); } catch (e) {} renderSnap(); };
+renderSnap();
+const snapV = (v, fine) => { const st = fine ? 0.1 : (snapStep || 0.1); return Math.round(Math.round(v / st) * st * 100) / 100; };
+function showReadout(ev, f) {
+  const r = $('readout'), box = renderer.domElement.getBoundingClientRect();
+  r.classList.remove('hidden'); r.style.left = (ev.clientX - box.left) + 'px'; r.style.top = (ev.clientY - box.top) + 'px';
+  r.textContent = `X ${f.x.toFixed(2)}  Z ${f.z.toFixed(2)}  H ${f.y.toFixed(2)} m`;
+}
+// keyboard nudging: arrows move on the floor, Shift+up/down changes height, Alt for fine steps
+document.addEventListener('keydown', e => {
+  const t = e.target; if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || !selected.size || e.metaKey || e.ctrlKey) return;
+  const st = e.altKey ? 0.1 : (snapStep || 0.1);
+  const d = { ArrowLeft: ['x', -st], ArrowRight: ['x', st], ArrowUp: e.shiftKey ? ['y', st] : ['z', -st], ArrowDown: e.shiftKey ? ['y', -st] : ['z', st],
+              PageUp: ['y', st], PageDown: ['y', -st] }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  rig.fixtures.filter(f => selected.has(f.name)).forEach(f => { f[d[0]] = Math.max(d[0] === 'y' ? 0 : -99, Math.round((f[d[0]] + d[1]) * 100) / 100); placeFixture(f, state?.pan_tilt?.[f.name]); });
+  setDirty(true); renderEditor(); renderList();
+});
+// tap-to-place: after adding, each tap on the stage drops the next new fixture there
+let placing = null;
+function startPlacing(names) { placing = { names, i: 0 }; $('placeBar').classList.remove('hidden'); setCam('top'); renderPlacing(); }
+function renderPlacing() {
+  if (!placing) return;
+  if (placing.i >= placing.names.length) return stopPlacing();
+  $('placeTxt').textContent = `Tap the stage to place ${placing.names[placing.i]} (${placing.i + 1} of ${placing.names.length})`;
+}
+function stopPlacing() { placing = null; $('placeBar').classList.add('hidden'); }
+$('placeDone').onclick = stopPlacing;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && placing) stopPlacing(); });
+function floorPoint(ev, y = 0) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null;
+}
+function placeAt(ev) {
+  const f = rig.fixtures.find(x => x.name === placing.names[placing.i]); if (!f) { placing.i++; return renderPlacing(); }
+  const h = +$('placeH').value, p = floorPoint(ev, 0); if (!p) return;
+  f.x = snapV(p.x); f.z = snapV(p.z); f.y = h;
+  const isSfx = f.light === false && f.mover === false;
+  if (isSfx) f.y = 0.15;
+  else if (h >= 3.5) { f.aim = 55; if (f.mover) f.hung = true; } else if (h < 0.5) { f.aim = -70; }
+  buildFixtures(); refreshSelection(); setDirty(true); histCommit?.();
+  placing.i++; renderPlacing();
+}
 function placeFixture(f, pt, beamDeg) {
   const o = fxObjs[f.name]; if (!o) return;
   const pos = new THREE.Vector3(f.x, f.y, f.z);
   o.root.position.copy(pos);
   o.ring.visible = selected.has(f.name);
+  updateDrop(f);
   if (o.isSfx) return;
   let ff = f;
   if (f.mover) {
@@ -686,18 +770,21 @@ renderer.domElement.addEventListener('pointermove', ev => {
   pick(ev);
   if (ray.ray.intersectPlane(drag.plane, p)) {
     if (!drag.p0) drag.p0 = p.clone();
-    const d = p.clone().sub(drag.p0), q = v => Math.round(v * 10) / 10;
+    const d = p.clone().sub(drag.p0), q = v => snapV(v, ev.altKey);
     drag.group.forEach((g, i) => {
       const [x, y, z] = drag.start[i];
       if (drag.vertical) g.y = Math.max(0, q(y + d.y));
       else { g.x = q(x + d.x); g.z = q(z + d.z); }
       placeFixture(g, state?.pan_tilt?.[g.name]);
     });
+    showReadout(ev, drag.f);
     setDirty(true); renderEditor();
   }
 });
 renderer.domElement.addEventListener('pointerup', ev => {
   controls.enabled = true;
+  $('readout').classList.add('hidden');
+  if (placing && !drag && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 6) { downAt = null; return placeAt(ev); }
   if (drag && !drag.moved) toggleSelect(drag.name, true);
   if (drag && drag.moved) histCommit();
   else if (!drag && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 6) { selected.clear(); refreshSelection(); }
@@ -711,7 +798,7 @@ function toggleSelect(name, additive) {
   refreshSelection();
 }
 function refreshSelection() {
-  rig.fixtures.forEach(f => { const o = fxObjs[f.name]; if (o) o.ring.visible = selected.has(f.name); });
+  rig.fixtures.forEach(f => { const o = fxObjs[f.name]; if (o) o.ring.visible = selected.has(f.name); updateDrop(f); });
   renderList(); renderEditor(); updatePTBox();
   $('progSel').textContent = selected.size ? `${selected.size} selected: ${[...selected].join(', ')}` : 'Select fixtures in the Rig tab or tap them in the view (tap again to add more).';
 }
@@ -762,9 +849,9 @@ function renderList() {
 }
 // what BLINDER / STROBE / BLACKOUT do to a fixture (empty = follow its group, which by default joins in)
 const FXR = {
-  blinder: [['join', 'Blinds (default)'], ['ignore', 'Ignores it'], ['dark', 'Goes dark'], ['strobe', 'Strobes instead']],
-  strobe: [['join', 'Strobes (default)'], ['ignore', 'Ignores it'], ['dark', 'Goes dark'], ['solid', 'Stays full on']],
-  blackout: [['join', 'Goes dark (default)'], ['ignore', 'Stays on (house / aisle light)']],
+  blinder: [['join', 'Blinds'], ['ignore', 'Ignores'], ['dark', 'Goes dark'], ['strobe', 'Strobes']],
+  strobe: [['join', 'Strobes'], ['ignore', 'Ignores'], ['dark', 'Goes dark'], ['solid', 'Full on']],
+  blackout: [['join', 'Goes dark'], ['ignore', 'Stays on']],
 };
 function fxRulesHtml(fx, prefix) {
   const val = k => { const v = fx.map(f => (f.fx_rules || {})[k] || 'join'); return v.every(x => x === v[0]) ? v[0] : ''; };
@@ -772,7 +859,7 @@ function fxRulesHtml(fx, prefix) {
     `<div><label>${k[0].toUpperCase() + k.slice(1)}</label><select data-fxr="${k}" id="${prefix}${k}">` +
     (val(k) === '' ? '<option value="" selected>Mixed</option>' : '') +
     opts.map(([v, t]) => `<option value="${v}" ${val(k) === v ? 'selected' : ''}>${t}</option>`).join('') + '</select></div>').join('') +
-    `</div><p class="muted" style="margin:4px 0">Overrides the group setting on the controller (Button settings). Blackout still stops cold sparks and CO2.</p>`;
+    `</div><p class="muted" style="margin:4px 0">The first choice is the normal behavior. Use "Stays on" for a house, aisle or exit light. This overrides the group setting on the controller (Button settings). Blackout still stops cold sparks and CO2.</p>`;
 }
 function wireFxRules(fx) {
   document.querySelectorAll('#editor [data-fxr]').forEach(sel => sel.onchange = e => {
@@ -846,6 +933,7 @@ function renderEditor() {
       <div><label>Height (m)</label><input id="eY" type="number" step="0.1" value="${f.y}"></div>
       <div><label>Z (m, + front)</label><input id="eZ" type="number" step="0.1" value="${f.z}"></div>
     </div>
+    ${heightBtns()}
     <label style="margin-top:8px">Tilt ${Math.round(f.aim)}° (90 down, 0 level, -90 up)</label><input id="eAim" type="range" min="-90" max="90" value="${f.aim}">
     <label>Direction ${Math.round(f.yaw)}° (0 audience, 180 back wall)</label><input id="eYaw" type="range" min="-180" max="180" value="${f.yaw}">
     <label>Beam angle ${Math.round(f.beam)}°${f.beam_range ? ` (this fixture: ${f.beam_range[0]}°${f.beam_range[1] !== f.beam_range[0] ? ' to ' + f.beam_range[1] + '°' : ''})` : ''}</label><input id="eBeam" type="range" min="${f.beam_range ? f.beam_range[0] : 2}" max="${f.beam_range ? Math.max(f.beam_range[0] + 1, f.beam_range[1]) : 90}" value="${f.beam}" ${f.beam_range && f.beam_range[0] === f.beam_range[1] ? 'disabled' : ''}>
@@ -876,6 +964,19 @@ function renderEditor() {
     rig.fixtures.push(copy); buildFixtures(); selected = new Set([copy.name]); refreshSelection(); setDirty(true); renderPatch();
   };
 }
+// quick heights, for the selected fixture(s)
+const HEIGHTS = [['Floor', 0.15], ['Stand', 1.8], ['High stand', 2.4], ['Truss', 4]];
+function heightBtns() { return '<div class="nudge">' + HEIGHTS.map(([t, h]) => `<button class="btn small" data-h="${h}">${t}</button>`).join('') + '</div>'; }
+document.addEventListener('click', e => {
+  const b = e.target.closest('#editor [data-h]'); if (!b) return;
+  const h = +b.dataset.h;
+  rig.fixtures.filter(f => selected.has(f.name)).forEach(f => {
+    f.y = h;
+    if (h >= 3.5) { f.aim = Math.max(f.aim ?? 30, 45); if (f.mover) f.hung = true; }
+    if (h < 0.5 && !(f.light === false && f.mover === false)) f.aim = Math.min(f.aim ?? 0, -45);
+  });
+  buildFixtures(); refreshSelection(); setDirty(true);
+});
 // ---------------------------------------------------------------- bulk editing
 const selFx = () => rig.fixtures.filter(f => selected.has(f.name));
 const r1 = v => Math.round(v * 100) / 100;
@@ -893,6 +994,7 @@ function multiEditor() {
     <div class="grid3"><div><label>X</label><input id="mX" type="number" step="0.1" value="${same('x')}" placeholder="mixed"></div>
       <div><label>Height</label><input id="mY" type="number" step="0.1" value="${same('y')}" placeholder="mixed"></div>
       <div><label>Z</label><input id="mZ" type="number" step="0.1" value="${same('z')}" placeholder="mixed"></div></div>
+    ${heightBtns()}
     <p class="muted" style="margin:4px 0">Type a value to set it on every selected fixture. Empty boxes are left alone.</p>
     <label>Nudge all</label>
     <div class="nudge"><button class="btn small" data-n="x,-0.1">&larr; X</button><button class="btn small" data-n="x,0.1">X &rarr;</button>
@@ -1114,6 +1216,7 @@ $('addGo').onclick = () => {
   }
   buildFixtures(); selected = new Set(added); refreshSelection(); renderPatch(); setDirty(true);
   if (added.length) flash($('addMsg'), `Added ${added.length}. Press Save & apply to send it to the lights.`, true);
+  if (place === 'tap' && added.length) startPlacing(added);
 };
 
 // ---------------------------------------------------------------- patch view

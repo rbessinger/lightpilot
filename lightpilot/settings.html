@@ -6,6 +6,7 @@
 <title>LightPilot Settings</title>
 <script src="/static/lp.js"></script>
 <style>
+  .hidden { display:none !important; }
   :root { --bg:#0b0b0f; --card:#16161d; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; --ok:#3ddc84; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; padding:12px; padding-bottom:60px; max-width:720px; margin:0 auto; }
@@ -61,7 +62,15 @@
     <label>Open show <span id="curShow"></span></label>
     <select id="showSel"></select>
     <p class="help">Each show holds a whole setup: the rig, cues and positions, button and SFX settings, and the venue's rules below. Save one per venue or per kind of event, and load it in one tap. The last one you load opens next time.</p>
-    <div class="row"><button id="loadShow">Load</button><input id="saveName" placeholder="New name, e.g. The Grand Ballroom" style="flex:1;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px"><button id="saveAs">Save as new</button></div>
+    <div class="row"><button id="loadShow">Load</button><button id="newShowBtn">+ New show</button><button id="newVenueBtn">+ New venue</button></div>
+    <div id="newBox" class="hidden" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px">
+      <label id="newTitle">New show</label>
+      <input id="newName" placeholder="Name, e.g. Smith wedding" style="width:100%;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;margin-top:6px">
+      <div id="newFromRow" style="margin-top:8px"><label>Start from</label><select id="newFrom" style="margin-top:6px"></select></div>
+      <p class="help" id="newHelp"></p>
+      <div class="row"><button id="newCreate" class="on">Create and open</button><button id="newCancel">Cancel</button></div>
+    </div>
+    <div class="row"><input id="saveName" placeholder="Or save this show under a new name" style="flex:1;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px"><button id="saveAs">Save as new</button></div>
   </div>
   <div class="field">
     <label>Venue name</label>
@@ -342,6 +351,31 @@ $('saveAs').onclick = async () => {
   const j = await (await fetch('/api/shows/saveas', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: $('saveName').value })})).json();
   if (j.error) { alert(j.error); return; }
   $('saveName').value = ''; await loadShows(); flashSaved();
+};
+let newMode = 'show';
+function openNew(mode) {
+  newMode = mode;
+  $('newBox').classList.remove('hidden');
+  $('newTitle').textContent = mode === 'show' ? 'New show' : 'New venue';
+  $('newName').placeholder = mode === 'show' ? 'Name, e.g. Smith wedding' : 'Venue name, e.g. The Grand Ballroom';
+  $('newFromRow').classList.toggle('hidden', mode !== 'show');
+  $('newFrom').innerHTML = '<option value="empty">Empty stage (add fixtures in Rig Studio)</option><option value="current">A copy of this show (same rig and cues)</option>' +
+    SH.shows.map(x => `<option value="${x.file}">Copy of ${x.name}</option>`).join('');
+  $('newHelp').textContent = mode === 'show'
+    ? 'Makes a new show file and opens it. The current show stays saved as it is.'
+    : 'Keeps your rig, cues and button settings, and starts fresh venue info (notes, allowed machines, strobe rule, brightness cap) under the new name. Fill those in below.';
+  $('newName').value = ''; $('newName').focus();
+}
+$('newShowBtn').onclick = () => openNew('show');
+$('newVenueBtn').onclick = () => openNew('venue');
+$('newCancel').onclick = () => $('newBox').classList.add('hidden');
+$('newCreate').onclick = async () => {
+  const name = $('newName').value.trim(); if (!name) { $('newName').focus(); return; }
+  const body = newMode === 'show' ? { name, start: $('newFrom').value } : { name, start: 'current', venue: name };
+  const j = await (await fetch('/api/shows/new', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)})).json();
+  if (j.error) { alert(j.error); return; }
+  $('newBox').classList.add('hidden'); await loadShows(); flashSaved();
+  if (newMode === 'venue') $('vNotes').focus();
 };
 loadShows();
 
