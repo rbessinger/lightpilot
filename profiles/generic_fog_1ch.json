@@ -1,0 +1,3 @@
+{"manufacturer": "Generic", "name": "Fog machine", "mode": "1ch",
+ "note": "Most DMX foggers: channel 1 = fog output. Set 'on' to the value your machine needs for full output.",
+ "channels": [{"role": "fog", "on": 255}]}

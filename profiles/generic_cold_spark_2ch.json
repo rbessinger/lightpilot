@@ -1,0 +1,3 @@
+{"manufacturer": "Generic", "name": "Cold spark machine", "mode": "2ch (height, fire)",
+ "note": "CHECK YOUR MACHINE'S MANUAL. Many cold spark units only fire inside a specific DMX range; set 'on' to that fire value and 'off' to the safe value. LightPilot only fires when ARMED and never from autopilot.",
+ "channels": [{"role": "sparks_height", "on": 255}, {"role": "sparks", "on": 255, "off": 0}]}

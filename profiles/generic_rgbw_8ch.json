@@ -1,0 +1,9 @@
+{
+  "manufacturer": "Generic",
+  "name": "RGBW Par",
+  "mode": "8ch (dimmer, R, G, B, W, strobe, mode, speed)",
+  "channels": [
+    {"role": "dimmer"}, {"role": "red"}, {"role": "green"}, {"role": "blue"}, {"role": "white"},
+    {"role": "strobe", "off": 0, "strobe": [10, 255]}, {"role": "other"}, {"role": "other"}
+  ]
+}

@@ -1,0 +1,2 @@
+{"manufacturer": "Generic", "name": "Bubble machine", "mode": "1ch",
+ "channels": [{"role": "bubbles", "on": 255}]}

@@ -1,0 +1,11 @@
+{
+  "manufacturer": "Venue",
+  "name": "Tetra 12",
+  "mode": "6ch",
+  "note": "Set each fixture to 6-channel DMX mode in its menu. Same channel map as the Tetra 6 manual.",
+  "channels": [
+    {"role": "red"}, {"role": "green"}, {"role": "blue"}, {"role": "amber"},
+    {"role": "dimmer"},
+    {"role": "strobe", "off": 0, "strobe": [10, 255]}
+  ]
+}

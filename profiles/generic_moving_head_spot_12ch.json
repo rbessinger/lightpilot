@@ -1,0 +1,5 @@
+{"manufacturer": "Generic", "name": "Moving head spot", "mode": "12ch example (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, R, G, B, W, gobo)",
+ "note": "Example only. Real moving heads differ a lot: use the GDTF file for your model from GDTF Share.",
+ "channels": [{"role": "pan"}, {"role": "pan_fine"}, {"role": "tilt"}, {"role": "tilt_fine"}, {"role": "other", "default": 0},
+              {"role": "dimmer"}, {"role": "strobe", "off": 0, "strobe": [10, 255]},
+              {"role": "red"}, {"role": "green"}, {"role": "blue"}, {"role": "white"}, {"role": "other", "default": 0}]}

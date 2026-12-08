@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>LightPilot Rig Studio</title>
+<style>
+  :root { --bg:#0b0b0f; --card:#15151c; --card2:#1c1c25; --line:#2a2a36; --text:#f2f2f5; --dim:#8b8b9a; --accent:#ff3c5a; --ok:#3ddc84; --warn:#ffb020; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px -apple-system, system-ui, sans-serif; }
+  header { height:52px; display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; letter-spacing:.6px; white-space:nowrap; }
+  header .tag { font-size:10px; padding:2px 7px; border-radius:99px; border:1px solid #6a4cff; color:#a99bff; letter-spacing:.5px; }
+  header .sp { flex:1; }
+  header a { color:var(--dim); text-decoration:none; font-size:13px; }
+  .btn { background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); }
+  .btn.small { padding:5px 9px; font-size:12px; }
+  .btn:disabled { opacity:.4; }
+  main { display:grid; grid-template-columns:1fr 380px; height:calc(100% - 52px); }
+  #view { position:relative; min-height:300px; }
+  #view canvas { display:block; width:100%; height:100%; }
+  #hud { position:absolute; left:12px; top:12px; display:flex; gap:6px; flex-wrap:wrap; }
+  #hud .fxpill { color:#fff !important; background:var(--accent) !important; border-color:var(--accent) !important; }
+  #hud .pill { background:rgba(20,20,28,.8); border:1px solid var(--line); border-radius:99px; padding:4px 10px; font-size:12px; color:var(--dim); }
+  #hint { position:absolute; left:12px; bottom:12px; font-size:12px; color:var(--dim); background:rgba(20,20,28,.75); padding:6px 10px; border-radius:8px; }
+  #viewbtns { position:absolute; right:12px; top:12px; display:flex; gap:6px; }
+  aside { border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .tabs { display:flex; border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; background:none; border:0; color:var(--dim); padding:12px 4px; font-weight:600; font-size:13px; border-bottom:2px solid transparent; cursor:pointer; }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
+  .panel { display:none; padding:12px; overflow:auto; flex:1; }
+  .panel.on { display:block; }
+  h3 { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; margin:14px 0 8px; }
+  h3:first-child { margin-top:0; }
+  .fx { display:flex; align-items:center; gap:8px; padding:8px; border:1px solid var(--line); border-radius:10px; margin-bottom:6px; background:var(--card); cursor:pointer; }
+  .fx.sel { border-color:var(--accent); background:#24121a; }
+  .fx .sw { width:16px; height:16px; border-radius:50%; flex:none; box-shadow:0 0 0 1px #333 inset; }
+  .fx .nm { font-weight:600; }
+  .fx .sub { color:var(--dim); font-size:12px; }
+  .fx .grow { flex:1; min-width:0; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  label { display:block; font-size:11px; color:var(--dim); margin-bottom:3px; }
+  input, select { width:100%; background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 8px; font-size:13px; }
+  input[type=range] { padding:0; accent-color:var(--accent); }
+  input[type=color] { padding:2px; height:36px; }
+  .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+  .msg { font-size:12px; padding:8px 10px; border-radius:8px; margin-top:8px; display:none; }
+  .msg.err { display:block; background:#3a1218; color:#ff9aa8; border:1px solid #6a2030; }
+  .msg.ok { display:block; background:#10301e; color:#8ff0b8; border:1px solid #1d5a36; }
+  .lib { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .lib div { padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .lib div:hover, .lib div.sel { background:#24121a; }
+  .lib .fmt { font-size:10px; color:#a99bff; border:1px solid #4a3aa0; border-radius:4px; padding:0 4px; margin-left:6px; }
+  .patch { display:grid; grid-template-columns:repeat(16, 1fr); gap:2px; }
+  .patch div { aspect-ratio:1; border-radius:3px; background:#17171e; font-size:8px; color:#555; display:flex; align-items:center; justify-content:center; }
+  .patch div.used { color:#000; font-weight:700; }
+  .patch div.clash { background:var(--accent) !important; color:#fff; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:11px; color:var(--dim); }
+  .legend span { display:inline-flex; align-items:center; gap:4px; }
+  .legend i { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .scene { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  .scene button.go { flex:1; text-align:left; }
+  .scene .muted { font-size:11px; }
+  .scene button.go.on { background:var(--accent); border-color:var(--accent); }
+  .swatches { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-top:8px; }
+  .swatches div { aspect-ratio:1; border-radius:6px; cursor:pointer; }
+  .grpbar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+  .gchip { display:inline-block; font-size:10px; font-weight:700; padding:1px 7px; border-radius:99px; color:#000; background:var(--g); margin-left:4px; vertical-align:middle; }
+  .muted { color:var(--dim); font-size:12px; line-height:1.5; }
+  @media (max-width: 860px) {
+    main { grid-template-columns:1fr; grid-template-rows:46vh 1fr; }
+    aside { border-left:0; border-top:1px solid var(--line); }
+    header h1 { font-size:13px; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>RIG STUDIO</h1><span class="tag">PRO PREVIEW</span>
+  <span class="sp"></span>
+  <span id="dirty" class="muted"></span>
+  <button class="btn" id="undo" title="Undo (Cmd/Ctrl+Z)" disabled>&#8630; Undo</button>
+  <button class="btn" id="redo" title="Redo (Shift+Cmd/Ctrl+Z)" disabled>&#8631; Redo</button>
+  <button class="btn primary" id="apply">Save &amp; apply</button>
+  <a href="/">Controller</a>
+</header>
+<main>
+  <div id="view">
+    <div id="hud"><span class="pill" id="hudSec">–</span><span class="pill" id="hudBpm">–</span><span class="pill" id="hudCount">–</span><span class="pill fxpill" id="hudFx" style="display:none"></span></div>
+    <div id="viewbtns">
+      <button class="btn small" data-cam="front">Front</button>
+      <button class="btn small" data-cam="top">Top</button>
+      <button class="btn small" data-cam="persp">3D</button>
+    </div>
+    <div id="hint">Drag to orbit, pinch or scroll to zoom. Tap a fixture to select; drag it to move.</div>
+  </div>
+  <aside>
+    <div class="tabs">
+      <button data-tab="rig" class="on">Rig</button>
+      <button data-tab="add">Add</button>
+      <button data-tab="patch">Patch</button>
+      <button data-tab="program">Program</button>
+    </div>
+
+    <section class="panel on" id="tab-rig">
+      <h3>Fixtures</h3>
+      <div class="grpbar"><span class="muted" id="grpSummary"></span><button class="btn small" id="autoGroup" title="Sort fixtures into groups by type and position">Auto-group</button></div>
+      <p class="muted" style="margin:0 0 8px">Groups run different effects and colors, so the whole rig doesn't do the same thing. Select fixtures and set a group, or let Auto-group do it.</p>
+      <div id="fxlist"></div>
+      <div id="editor"></div>
+    </section>
+
+    <section class="panel" id="tab-add">
+      <h3>Fixture library</h3>
+      <input id="libq" placeholder="Search manufacturer or model">
+      <div class="lib" id="lib" style="margin-top:8px"></div>
+      <p class="muted">Profiles come from the <b>profiles</b> folder: GDTF files from GDTF Share, Open Fixture Library files and simple JSON. Use the GDTF Share tool to add more.</p>
+      <div id="addform" style="display:none">
+        <h3>Add to rig</h3>
+        <div class="grid2">
+          <div><label>Mode</label><select id="addMode"></select></div>
+          <div><label>Quantity</label><input id="addQty" type="number" min="1" max="48" value="4"></div>
+          <div><label>Name prefix</label><input id="addName" value="Fixture"></div>
+          <div><label>Universe</label><input id="addUni" type="number" min="1" max="64" value="1"></div>
+          <div><label>Start address (blank = next free)</label><input id="addAddr" type="number" min="1" max="512" placeholder="auto"></div>
+          <div><label>Placement</label>
+            <select id="addPlace">
+              <option value="front">Line across front</option>
+              <option value="truss">Line on back truss</option>
+              <option value="floor">Uplights on floor (back wall)</option>
+              <option value="sides">Pairs on side stands</option>
+            </select></div>
+        </div>
+        <div class="row"><button class="btn primary" id="addGo">Add fixtures</button></div>
+      </div>
+      <div class="msg" id="addMsg"></div>
+    </section>
+
+    <section class="panel" id="tab-patch">
+      <h3>DMX patch</h3>
+      <div class="row" style="margin-top:0"><label style="margin:0">Universe</label><select id="patchUni" style="width:100px"></select><span class="muted" id="patchUsed"></span></div>
+      <div class="patch" id="patchGrid" style="margin-top:10px"></div>
+      <div class="legend" id="patchLegend"></div>
+      <div class="msg" id="patchMsg"></div>
+      <h3>Addressing sheet</h3>
+      <div id="sheet" class="muted"></div>
+    </section>
+
+    <section class="panel" id="tab-program">
+      <h3>Programmer</h3>
+      <p class="muted" id="progSel">Select fixtures in the Rig tab or tap them in the view (tap again to add more).</p>
+      <div class="grid2">
+        <div><label>Color</label><input type="color" id="progColor" value="#ff3c5a"></div>
+        <div><label>Intensity <span id="progIntV">100%</span></label><input type="range" id="progInt" min="0" max="100" value="100"></div>
+      </div>
+      <div class="swatches" id="progSw"></div>
+      <div id="ptBox" style="display:none;margin-top:10px">
+        <div class="grid2">
+          <div><label>Pan <span id="panV">50%</span></label><input type="range" id="progPan" min="0" max="1000" value="500"></div>
+          <div><label>Tilt <span id="tiltV">50%</span></label><input type="range" id="progTilt" min="0" max="1000" value="500"></div>
+        </div>
+        <div class="row" style="margin-top:6px"><input id="posName" placeholder="Position name, e.g. Couple center"><button class="btn" id="posStore">Store position</button></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="progAll">Select all</button>
+        <button class="btn" id="progNone">Select none</button>
+        <button class="btn" id="progClear">Clear programmer</button>
+      </div>
+      <h3>Store as cue</h3>
+      <div class="row" style="margin-top:0"><input id="sceneName" placeholder="Cue name, e.g. Grand entrance"></div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label>Fade (seconds)</label><input id="cueFade" type="number" min="0" max="30" step="0.5" value="1.5"></div>
+        <div><label>Fog burst (s, 0 = none)</label><input id="cueFog" type="number" min="0" max="30" step="1" value="0"></div>
+        <div><label>Haze</label><select id="cueHaze"><option value="">unchanged</option><option value="0">off</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.8">80%</option></select></div>
+        <div><label>Bubbles</label><select id="cueBub"><option value="">unchanged</option><option value="on">on</option><option value="off">off</option></select></div>
+        <div><label>Cold sparks (s, needs ARM)</label><input id="cueSparks" type="number" min="0" max="5" step="0.5" value="0"></div>
+      </div>
+      <div class="row"><button class="btn primary" id="sceneStore">Store cue</button></div>
+      <div class="msg" id="progMsg"></div>
+      <h3>Cue list</h3>
+      <div id="scenes"></div>
+      <div class="row"><button class="btn" id="cueRelease">Release (back to autopilot)</button></div>
+      <p class="muted">Cues play on top of autopilot for the fixtures they include, with their fade, positions and effects. GO runs them in this order. Same cues show on the phone controller and in Companion.</p>
+      <h3>Positions</h3>
+      <div id="positions"></div>
+    </section>
+  </aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '/static/vendor/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const COLORS = ['#ff5a5a','#ffb020','#3ddc84','#3ab0ff','#a46bff','#ff6bd6','#5ae0d0','#e0e05a'];
+let rig = null, library = [], selected = new Set(), dirty = false, state = null, libSel = null;
+
+// ---------------------------------------------------------------- API
+const api = async (path, body) => {
+  const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+};
+const cmd = (action, value) => api('/cmd', {action, value});
+function flash(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); if (ok) setTimeout(() => el.className = 'msg', 3000); }
+function setDirty(v) {
+  dirty = v; $('dirty').textContent = v ? 'Unsaved changes' : '';
+  if (v && !restoring) { clearTimeout(histT); histT = setTimeout(histCommit, 350); updUR(); }
+}
+
+// ---------------------------------------------------------------- undo / redo
+// Snapshot history of the rig layout + patch. Rapid edits (dragging, sliders, typing) coalesce into one step.
+let hist = [], hi = -1, histT = null, restoring = false, savedSnap = null;
+const snap = () => JSON.stringify({ fixtures: rig.fixtures, stage: rig.stage || null });
+function updUR() { $('undo').disabled = hi <= 0 && !histT; $('redo').disabled = hi >= hist.length - 1; }
+function histReset() { clearTimeout(histT); histT = null; hist = [snap()]; hi = 0; savedSnap = hist[0]; updUR(); }
+function histCommit() {
+  clearTimeout(histT); histT = null;
+  const s = snap();
+  if (s !== hist[hi]) { hist = hist.slice(0, hi + 1); hist.push(s); if (hist.length > 200) hist.shift(); hi = hist.length - 1; }
+  updUR();
+}
+function histRestore(s) {
+  restoring = true;
+  const d = JSON.parse(s), stageChanged = JSON.stringify(d.stage) !== JSON.stringify(rig.stage || null);
+  rig.fixtures = d.fixtures; if (d.stage) rig.stage = d.stage;
+  selected = new Set([...selected].filter(n => rig.fixtures.some(f => f.name === n)));
+  if (stageChanged) buildStage();
+  buildFixtures(); refreshSelection(); renderPatch();
+  setDirty(s !== savedSnap); restoring = false; updUR();
+}
+function undo() { if (histT) histCommit(); if (hi <= 0) return; hi--; histRestore(hist[hi]); }
+function redo() { if (histT) histCommit(); if (hi >= hist.length - 1) return; hi++; histRestore(hist[hi]); }
+$('undo').onclick = undo; $('redo').onclick = redo;
+document.addEventListener('keydown', e => {
+  const t = e.target, typing = (t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'search')) || t.tagName === 'TEXTAREA';
+  if (typing || !(e.metaKey || e.ctrlKey)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+});
+
+// ---------------------------------------------------------------- 3D scene
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050508);
+scene.fog = new THREE.Fog(0x050508, 18, 40);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.target.set(0, 1.2, 0);
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const dl = new THREE.DirectionalLight(0xffffff, 0.4); dl.position.set(3, 8, 6); scene.add(dl);
+
+const stageGroup = new THREE.Group(); scene.add(stageGroup);
+function buildStage() {
+  stageGroup.clear();
+  const W = rig?.stage?.width || 10, D = rig?.stage?.depth || 6;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 8, D + 10), new THREE.MeshStandardMaterial({ color:0x111116, roughness:.95 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.z = 2; stageGroup.add(floor);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(W, .02, D), new THREE.MeshStandardMaterial({ color:0x1a1a22, roughness:.9 }));
+  deck.position.set(0, .01, -D / 2 + 1); stageGroup.add(deck);
+  const grid = new THREE.GridHelper(W + 8, W + 8, 0x2a2a38, 0x1c1c26); grid.position.y = .025; stageGroup.add(grid);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(W + 8, 7), new THREE.MeshStandardMaterial({ color:0x0e0e14, roughness:1 }));
+  wall.position.set(0, 3.5, -D + 1); stageGroup.add(wall);
+  const truss = new THREE.Mesh(new THREE.BoxGeometry(W, .3, .3), new THREE.MeshStandardMaterial({ color:0x55555f, metalness:.6, roughness:.4, wireframe:true }));
+  truss.position.set(0, 4, -D + 2); stageGroup.add(truss);
+  // audience marker
+  const aud = new THREE.Mesh(new THREE.PlaneGeometry(W, 4), new THREE.MeshBasicMaterial({ color:0x15151d }));
+  aud.rotation.x = -Math.PI / 2; aud.position.set(0, .015, 4); stageGroup.add(aud);
+}
+
+const fxGroup = new THREE.Group(); scene.add(fxGroup);
+let fxObjs = {};   // name -> {body, lens, cone, spot, root}
+window.__fx = () => fxObjs;   // for automated checks
+const haloTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+})();
+const coneMat = () => new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide });
+
+function beamDir(f) {
+  const a = THREE.MathUtils.degToRad(f.aim ?? 30), y = THREE.MathUtils.degToRad(f.yaw ?? 0);
+  return new THREE.Vector3(Math.sin(y) * Math.cos(a), -Math.sin(a), Math.cos(y) * Math.cos(a)).normalize();
+}
+function buildFixtures() {
+  fxGroup.clear(); fxObjs = {};
+  rig.fixtures.forEach(f => {
+    const root = new THREE.Group();
+    const isSfx = f.light === false && f.mover === false;
+    const body = isSfx
+      ? new THREE.Mesh(new THREE.BoxGeometry(.45, .3, .35), new THREE.MeshStandardMaterial({ color:0x3a3a48, metalness:.3, roughness:.6 }))
+      : new THREE.Mesh(new THREE.CylinderGeometry(.13, .16, f.mover ? .34 : .26, 20), new THREE.MeshStandardMaterial({ color:f.mover ? 0x34343c : 0x2a2a30, metalness:.5, roughness:.5 }));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(.12, 20), new THREE.MeshBasicMaterial({ color:0x000000 }));
+    lens.position.y = -.131; lens.rotation.x = Math.PI / 2;
+    const head = new THREE.Group(); head.add(body); head.add(lens); root.add(head);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 40, 1, true), coneMat());
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 40), coneMat());
+    spot.rotation.x = -Math.PI / 2;
+    fxGroup.add(root); fxGroup.add(cone); fxGroup.add(spot);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:haloTex, color:0xffffff, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false }));
+    halo.scale.setScalar(1.6); root.add(halo);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.24, .015, 8, 32), new THREE.MeshBasicMaterial({ color:0xff3c5a }));
+    ring.rotation.x = Math.PI / 2; ring.visible = false; root.add(ring);
+    body.userData.name = f.name; lens.userData.name = f.name;
+    if (isSfx) { cone.visible = false; spot.visible = false; lens.visible = false; }
+    fxObjs[f.name] = { root, head, body, lens, cone, spot, ring, halo, isSfx };
+    placeFixture(f);
+  });
+  $('hudCount').textContent = `${rig.fixtures.length} fixtures`;
+}
+function placeFixture(f, pt) {
+  const o = fxObjs[f.name]; if (!o) return;
+  const pos = new THREE.Vector3(f.x, f.y, f.z);
+  o.root.position.copy(pos);
+  o.ring.visible = selected.has(f.name);
+  if (o.isSfx) return;
+  let ff = f;
+  if (f.mover && pt) ff = { ...f, yaw: (f.yaw || 0) + (pt[0] - 0.5) * 540, aim: Math.max(-90, Math.min(90, (f.aim ?? 30) + (pt[1] - 0.5) * 135)) };
+  const dir = beamDir(ff);
+  o.head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  // beam until it hits the floor (or 12 m)
+  let len = 12;
+  if (dir.y < -0.01) len = Math.min(12, pos.y / -dir.y);
+  const r = Math.tan(THREE.MathUtils.degToRad((f.beam || 25) / 2)) * len;
+  o.cone.geometry.dispose();
+  o.cone.geometry = new THREE.ConeGeometry(r, len, 40, 1, true);
+  o.cone.geometry.translate(0, -len / 2, 0);           // tip at origin, opening along -Y
+  o.cone.position.copy(pos);
+  o.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  o.spot.visible = dir.y < -0.01 && len < 12;
+  const hit = pos.clone().add(dir.clone().multiplyScalar(len));
+  o.spot.position.set(hit.x, .03, hit.z);
+  o.spot.scale.setScalar(Math.max(.05, r));
+}
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+function setCam(kind) {
+  const D = rig?.stage?.depth || 6;
+  if (kind === 'front') { camera.position.set(0, 2, 11); controls.target.set(0, 1.5, -1); }
+  else if (kind === 'top') { camera.position.set(0, 16, 1.5); controls.target.set(0, 0, -D / 2 + 1.5); }
+  else { camera.position.set(7, 6, 10); controls.target.set(0, 1.2, -1); }
+}
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => setCam(b.dataset.cam));
+
+// live colors from the show
+const tmpC = new THREE.Color();
+let pollBeat = 0, pollAt = 0, now = 0, cellIndex = {};
+const beatNow = () => pollBeat + (performance.now() - pollAt) / 60000 * (state?.bpm || 120);
+function paint() {
+  if (!state || !rig) return;
+  now = performance.now() / 1000;
+  for (const f of rig.fixtures) {
+    const o = fxObjs[f.name]; if (!o) continue;
+    if (o.isSfx) {
+      const on = f.sfx?.some(r => (r === 'fog' && state.sfx.fog) || (r === 'bubbles' && state.sfx.bubbles) || (r === 'sparks' && state.sfx.sparks_firing) || (r === 'haze' && state.sfx.haze > 0));
+      o.body.material.emissive = new THREE.Color(on ? (f.sfx.includes('sparks') ? 0xffaa33 : 0x8899ff) : 0x000000);
+      o.body.material.emissiveIntensity = on ? 0.9 : 0;
+      continue;
+    }
+    if (f.mover && state.pan_tilt?.[f.name]) {
+      const pt = state.pan_tilt[f.name], k = pt.join(',');
+      if (o.lastPt !== k) { o.lastPt = k; placeFixture(f, pt); }
+    }
+    const cols = state.fixtures?.[f.name];
+    let hex = cols ? cols[0] : '#000000';
+    const fv = state.fx_view || {}, blackout = state.ov?.blackout;
+    let coneOp = .16, spotOp = .55, haloOp = 0;
+    if (fv.strobe && !blackout) {
+      // strobe: hard, short, white-hot flashes at the real rate (simulated here so it doesn't depend on polling speed)
+      const idx = cellIndex[f.name] ?? 0;
+      hex = fv.strobe.colors[idx] || '#ffffff';
+      const on = fv.strobe.div ? (beatNow() * fv.strobe.div) % 1 < 0.3 : (now * fv.strobe.hz) % 1 < 0.3;
+      if (!on) hex = '#000000';
+      coneOp = .42; spotOp = .9; haloOp = on ? .35 : 0;
+    } else if (fv.blinder && !blackout) {
+      // blinder: a steady, wide wall of light aimed at the crowd: big soft glow, no flicker
+      coneOp = .26; spotOp = .75; haloOp = .95;
+    }
+    tmpC.set(hex);
+    const lum = Math.max(tmpC.r, tmpC.g, tmpC.b);
+    o.lens.material.color.copy(tmpC);
+    o.cone.material.color.copy(tmpC); o.cone.material.opacity = coneOp * (lum > 0 ? 1 : 0);
+    o.spot.material.color.copy(tmpC); o.spot.material.opacity = spotOp * (lum > 0 ? 1 : 0);
+    o.halo.material.color.copy(tmpC); o.halo.material.opacity = haloOp * lum;
+    o.halo.scale.setScalar(fv.blinder && !fv.strobe ? 2.4 : 1.1);
+  }
+  const fv = state.fx_view || {};
+  $('hudFx').style.display = (fv.strobe || fv.blinder) ? '' : 'none';
+  $('hudFx').textContent = fv.strobe ? `STROBE ${fv.strobe.div ? '1/' + (fv.strobe.div * 4) : Math.round(fv.strobe.hz) + ' Hz'}` : fv.blinder ? 'BLINDER' : '';
+  $('hudSec').textContent = state.scene ? `scene: ${state.scene}` : (state.ov.autopilot ? state.section : 'manual');
+  $('hudBpm').textContent = `${Math.round(state.bpm)} BPM`;
+}
+function loop() { controls.update(); paint(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+
+// ---------------------------------------------------------------- picking + dragging
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let drag = null, downAt = null;
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(Object.values(fxObjs).flatMap(o => [o.body, o.lens]));
+  return hits.length ? hits[0].object.userData.name : null;
+}
+renderer.domElement.addEventListener('pointerdown', ev => {
+  downAt = [ev.clientX, ev.clientY];
+  const name = pick(ev);
+  if (name) {
+    const f = rig.fixtures.find(x => x.name === name);
+    drag = { f, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -f.y), moved:false, name };
+    controls.enabled = false;
+  }
+});
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  if (Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 6 && !drag.moved) return;
+  drag.moved = true;
+  const p = new THREE.Vector3();
+  if (ray.ray.intersectPlane(drag.plane, p) === null) { pick(ev); return; }
+  pick(ev);
+  if (ray.ray.intersectPlane(drag.plane, p)) {
+    drag.f.x = Math.round(p.x * 10) / 10; drag.f.z = Math.round(p.z * 10) / 10;
+    placeFixture(drag.f); setDirty(true); renderEditor();
+  }
+});
+renderer.domElement.addEventListener('pointerup', ev => {
+  controls.enabled = true;
+  if (drag && !drag.moved) toggleSelect(drag.name, true);
+  if (drag && drag.moved) histCommit();
+  else if (!drag && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 6) { selected.clear(); refreshSelection(); }
+  drag = null;
+});
+
+// ---------------------------------------------------------------- selection + rig list
+function toggleSelect(name, additive) {
+  if (!additive) selected.clear();
+  if (selected.has(name)) selected.delete(name); else selected.add(name);
+  refreshSelection();
+}
+function refreshSelection() {
+  rig.fixtures.forEach(f => { const o = fxObjs[f.name]; if (o) o.ring.visible = selected.has(f.name); });
+  renderList(); renderEditor(); updatePTBox();
+  $('progSel').textContent = selected.size ? `${selected.size} selected: ${[...selected].join(', ')}` : 'Select fixtures in the Rig tab or tap them in the view (tap again to add more).';
+}
+function grpColor(g) { let h = 0; for (const ch of (g || 'wash')) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h},70%,60%)`; }
+function groupNames() { return [...new Set(rig.fixtures.map(f => f.group || 'wash'))]; }
+function renderGroupSummary() {
+  const g = groupNames();
+  $('grpSummary').innerHTML = g.length + (g.length === 1 ? ' group' : ' groups') + ': ' + g.map(n => `<span class="gchip" style="--g:${grpColor(n)}">${n}</span>`).join(' ');
+}
+function autoGroup() {
+  const isSfx = f => f.light === false && f.mover === false;
+  const front = [];
+  rig.fixtures.forEach(f => {
+    if (isSfx(f)) f.group = 'effects';
+    else if (f.mover) f.group = 'movers';
+    else if (f.y >= 3) f.group = 'truss';
+    else if (f.y < 0.6) f.group = 'floor';
+    else front.push(f);
+  });
+  // a front line of 4+ lights splits into outer and inner pairs
+  if (front.length >= 4) {
+    const cx = front.reduce((a, f) => a + f.x, 0) / front.length;
+    const ranked = [...front].sort((a, b) => Math.abs(b.x - cx) - Math.abs(a.x - cx));
+    ranked.forEach((f, i) => f.group = i < Math.floor(front.length / 2) ? 'outer' : 'inner');
+  } else front.forEach(f => f.group = 'front');
+  setDirty(true); renderList(); renderEditor();
+}
+$('autoGroup').onclick = autoGroup;
+function renderList() {
+  renderGroupSummary();
+  $('fxlist').innerHTML = rig.fixtures.map(f => {
+    const col = state?.fixtures?.[f.name]?.[0] || '#000';
+    return `<div class="fx ${selected.has(f.name) ? 'sel' : ''}" data-name="${f.name}">
+      <span class="sw" style="background:${col}"></span>
+      <div class="grow"><div class="nm">${f.name} <span class="gchip" style="--g:${grpColor(f.group)}">${f.group || 'wash'}</span></div><div class="sub">${f.label || f.profile} · U${f.universe + 1}.${f.address} · ${f.footprint}ch</div></div>
+      <button class="btn small" data-id="${f.name}">ID</button></div>`;
+  }).join('') || '<p class="muted">No fixtures yet. Add some from the Add tab.</p>';
+  document.querySelectorAll('#fxlist .fx').forEach(el => el.onclick = ev => {
+    if (ev.target.dataset.id) return;
+    toggleSelect(el.dataset.name, ev.shiftKey || ev.metaKey || selected.size > 0 && ev.altKey);
+  });
+  document.querySelectorAll('#fxlist [data-id]').forEach(b => {
+    b.onclick = async () => {
+      const on = state?.identify === b.dataset.id;
+      await cmd('identify', on ? null : b.dataset.id);
+    };
+  });
+}
+function renderEditor() {
+  const ed = $('editor');
+  if (selected.size !== 1) { ed.innerHTML = selected.size > 1 ? `<h3>${selected.size} fixtures selected</h3>
+    <label>Group for all selected</label><div class="row"><input id="mGroup" list="grpList" placeholder="e.g. truss, floor, left"><button class="btn" id="mGroupSet">Set group</button></div>
+    <datalist id="grpList">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist>
+    <div class="row"><button class="btn" id="spread">Spread evenly across stage</button><button class="btn" id="delSel">Remove</button></div>` : ''; wireMulti(); return; }
+  const f = rig.fixtures.find(x => x.name === [...selected][0]); if (!f) return;
+  ed.innerHTML = `<h3>Edit ${f.name}</h3>
+    <div class="grid2">
+      <div><label>Name</label><input id="eName" value="${f.name}"></div>
+      <div><label>Group</label><input id="eGroup" list="grpList1" value="${f.group || 'wash'}"><datalist id="grpList1">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist></div>
+      <div><label>Universe</label><input id="eUni" type="number" min="1" max="64" value="${f.universe + 1}"></div>
+      <div><label>Address</label><input id="eAddr" type="number" min="1" max="512" value="${f.address}"></div>
+    </div>
+    <div class="grid3" style="margin-top:8px">
+      <div><label>X (m, left/right)</label><input id="eX" type="number" step="0.1" value="${f.x}"></div>
+      <div><label>Height (m)</label><input id="eY" type="number" step="0.1" value="${f.y}"></div>
+      <div><label>Z (m, + front)</label><input id="eZ" type="number" step="0.1" value="${f.z}"></div>
+    </div>
+    <label style="margin-top:8px">Tilt ${Math.round(f.aim)}° (90 down, 0 level, -90 up)</label><input id="eAim" type="range" min="-90" max="90" value="${f.aim}">
+    <label>Direction ${Math.round(f.yaw)}° (0 audience, 180 back wall)</label><input id="eYaw" type="range" min="-180" max="180" value="${f.yaw}">
+    <label>Beam angle ${Math.round(f.beam)}°</label><input id="eBeam" type="range" min="4" max="90" value="${f.beam}">
+    <div class="row"><button class="btn" id="eDup">Duplicate</button><button class="btn" id="eDel">Remove</button></div>`;
+  const bind = (id, key, conv) => $(id).addEventListener('input', e => {
+    const v = conv(e.target.value);
+    if (key === 'name') {
+      if (!v || rig.fixtures.some(x => x !== f && x.name === v)) return;
+      const old = f.name; f.name = v; selected = new Set([v]); fxObjs[v] = fxObjs[old]; delete fxObjs[old];
+      Object.values(fxObjs[v]).forEach(o => o?.userData && (o.userData.name = v));
+      renderList(); setDirty(true); return;
+    }
+    f[key] = v; placeFixture(f); setDirty(true); renderList();
+    if (['aim', 'yaw', 'beam'].includes(key)) e.target.previousElementSibling.textContent = e.target.previousElementSibling.textContent.replace(/-?\d+°/, Math.round(v) + '°');
+  });
+  bind('eName', 'name', v => v.trim()); bind('eGroup', 'group', v => v.trim());
+  bind('eUni', 'universe', v => Math.max(0, (+v || 1) - 1)); bind('eAddr', 'address', v => +v || 1);
+  bind('eX', 'x', v => +v); bind('eY', 'y', v => +v); bind('eZ', 'z', v => +v);
+  bind('eAim', 'aim', v => +v); bind('eYaw', 'yaw', v => +v); bind('eBeam', 'beam', v => +v);
+  $('eDel').onclick = () => removeFixtures([f.name]);
+  $('eDup').onclick = () => {
+    const copy = { ...f, name: uniqueName(f.name), x: f.x + 0.6 };
+    copy.address = nextFree(copy.universe, copy.footprint);
+    rig.fixtures.push(copy); buildFixtures(); selected = new Set([copy.name]); refreshSelection(); setDirty(true); renderPatch();
+  };
+}
+function wireMulti() {
+  if ($('mGroupSet')) $('mGroupSet').onclick = () => {
+    const g = $('mGroup').value.trim(); if (!g) return;
+    rig.fixtures.forEach(f => { if (selected.has(f.name)) f.group = g; });
+    setDirty(true); renderList();
+  };
+  if ($('delSel')) $('delSel').onclick = () => removeFixtures([...selected]);
+  if ($('spread')) $('spread').onclick = () => {
+    const W = (rig.stage?.width || 10) - 1.5;
+    const fx = rig.fixtures.filter(f => selected.has(f.name)).sort((a, b) => a.x - b.x);
+    fx.forEach((f, i) => { f.x = Math.round((-W / 2 + (fx.length === 1 ? W / 2 : i * W / (fx.length - 1))) * 10) / 10; placeFixture(f); });
+    setDirty(true); renderList();
+  };
+}
+function removeFixtures(names) {
+  rig.fixtures = rig.fixtures.filter(f => !names.includes(f.name));
+  selected.clear(); buildFixtures(); refreshSelection(); setDirty(true); renderPatch();
+}
+function uniqueName(base) {
+  const stem = base.replace(/\s*\d+$/, '');
+  for (let i = 1; ; i++) { const n = `${stem} ${i}`; if (!rig.fixtures.some(f => f.name === n)) return n; }
+}
+function nextFree(uni, footprint) {
+  const used = new Array(513).fill(false);
+  rig.fixtures.filter(f => f.universe === uni).forEach(f => { for (let a = f.address; a < f.address + f.footprint; a++) used[a] = true; });
+  for (let a = 1; a + footprint - 1 <= 512; a++) {
+    let ok = true; for (let k = a; k < a + footprint; k++) if (used[k]) { ok = false; break; }
+    if (ok) return a;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- library + add
+async function loadLibrary() { library = (await api('/api/library')).filter(x => !x.error); renderLib(); }
+function renderLib() {
+  const q = $('libq').value.toLowerCase();
+  const items = library.filter(x => `${x.manufacturer} ${x.name}`.toLowerCase().includes(q));
+  $('lib').innerHTML = items.map(x => `<div data-path="${x.path}" class="${libSel?.path === x.path ? 'sel' : ''}"><b>${x.manufacturer}</b> ${x.name}<span class="fmt">${x.format}</span><div class="muted">${x.modes.map(m => (m.name || m.label || '') + ' ' + m.footprint + 'ch').join(' · ')}</div></div>`).join('') || '<div class="muted">No matches</div>';
+  document.querySelectorAll('#lib [data-path]').forEach(el => el.onclick = () => {
+    libSel = library.find(x => x.path === el.dataset.path); renderLib();
+    $('addform').style.display = 'block';
+    $('addMode').innerHTML = libSel.modes.map((m, i) => `<option value="${i}">${(m.name || m.label || 'default')} (${m.footprint}ch${m.cells > 1 ? ', ' + m.cells + ' cells' : ''})</option>`).join('');
+    $('addName').value = libSel.name.split(' ')[0];
+  });
+}
+$('libq').oninput = renderLib;
+$('addGo').onclick = () => {
+  if (!libSel) return;
+  const m = libSel.modes[+$('addMode').value];
+  const qty = Math.max(1, Math.min(48, +$('addQty').value || 1));
+  const uni = Math.max(0, (+$('addUni').value || 1) - 1);
+  let addr = +$('addAddr').value || nextFree(uni, m.footprint);
+  const W = (rig.stage?.width || 10) - 1.5, D = rig.stage?.depth || 6;
+  const place = $('addPlace').value;
+  const added = [];
+  for (let i = 0; i < qty; i++) {
+    if (!addr || addr + m.footprint - 1 > 512) { flash($('addMsg'), `Universe ${uni + 1} is full; added ${added.length}.`, false); break; }
+    const t = qty === 1 ? 0.5 : i / (qty - 1);
+    let x = -W / 2 + t * W, y = 1.8, z = 0.5, aim = 25, yaw = 0;
+    if (place === 'truss') { y = 4; z = -D + 2; aim = 55; }
+    if (place === 'floor') { y = 0.15; z = -D + 1.3; aim = -70; yaw = 180; }
+    if (place === 'sides') { const left = i % 2 === 0; x = (left ? -1 : 1) * (W / 2 + .5); y = 2.2 + Math.floor(i / 2) * .4; z = 0; yaw = left ? 35 : -35; aim = 20; }
+    const isSfx = m.light === false && m.mover === false;
+    if (isSfx) { y = 0.15; z = 1.2; aim = 0; }          // effects machines sit on the stage floor, downstage
+    const f = { name: uniqueName($('addName').value || libSel.name), profile: '../profiles/' + libSel.path, mode: m.name,
+                universe: uni, address: addr, x: Math.round(x * 10) / 10, y, z, aim, yaw, beam: 25,
+                group: isSfx ? 'sfx' : m.mover ? 'movers' : place === 'floor' ? 'uplight' : 'wash',
+                footprint: m.footprint, cells: m.cells, label: `${libSel.manufacturer} ${libSel.name}`,
+                light: m.light, mover: m.mover, sfx: m.sfx || [], roles: m.roles };
+    rig.fixtures.push(f); added.push(f.name);
+    addr = nextFree(uni, m.footprint);
+  }
+  buildFixtures(); selected = new Set(added); refreshSelection(); renderPatch(); setDirty(true);
+  if (added.length) flash($('addMsg'), `Added ${added.length}. Press Save & apply to send it to the lights.`, true);
+};
+
+// ---------------------------------------------------------------- patch view
+function renderPatch() {
+  const unis = [...new Set([0, ...rig.fixtures.map(f => f.universe)])].sort((a, b) => a - b);
+  const cur = +($('patchUni').value || 0);
+  $('patchUni').innerHTML = unis.map(u => `<option value="${u}" ${u === cur ? 'selected' : ''}>${u + 1}</option>`).join('');
+  const uni = +$('patchUni').value;
+  const owner = new Array(513).fill(null), clash = new Set();
+  const fx = rig.fixtures.filter(f => f.universe === uni);
+  fx.forEach((f, i) => { for (let a = f.address; a < f.address + f.footprint; a++) { if (a > 512) { clash.add(a); continue; } if (owner[a] !== null) clash.add(a); owner[a] = i; } });
+  let html = '';
+  for (let a = 1; a <= 512; a++) {
+    const o = owner[a];
+    const st = o !== null ? `background:${COLORS[o % COLORS.length]}` : '';
+    html += `<div class="${o !== null ? 'used' : ''} ${clash.has(a) ? 'clash' : ''}" style="${st}" title="${a}${o !== null ? ' ' + fx[o].name : ''}">${a % 16 === 1 || o !== null && fx[o].address === a ? a : ''}</div>`;
+  }
+  $('patchGrid').innerHTML = html;
+  const usedCount = owner.filter(x => x !== null).length;
+  $('patchUsed').textContent = `${usedCount} / 512 channels used`;
+  $('patchLegend').innerHTML = fx.map((f, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${f.name} @${f.address}</span>`).join('');
+  if (clash.size) flash($('patchMsg'), `Address conflict on channel(s) ${[...clash].slice(0, 8).join(', ')}. Fix before saving.`, false); else $('patchMsg').className = 'msg';
+  $('sheet').innerHTML = rig.fixtures.slice().sort((a, b) => a.universe - b.universe || a.address - b.address)
+    .map(f => `U${f.universe + 1} · <b>${String(f.address).padStart(3, '0')}</b> · ${f.name} · ${f.label || ''} · ${f.footprint}ch`).join('<br>');
+}
+$('patchUni').onchange = renderPatch;
+
+// ---------------------------------------------------------------- programmer + scenes
+const SW = ['#ffffff','#ff0000','#ff5a00','#ffb000','#00ff40','#00c8ff','#0030ff','#9000ff','#ff00a0','#ff8a2a','#ffd0a0','#40ffe0','#000000'];
+$('progSw').innerHTML = SW.map(c => `<div style="background:${c};box-shadow:0 0 0 1px #333 inset" data-c="${c}"></div>`).join('');
+document.querySelectorAll('#progSw [data-c]').forEach(el => el.onclick = () => { $('progColor').value = el.dataset.c; pushProgrammer(); });
+$('progColor').oninput = pushProgrammer;
+$('progInt').oninput = () => { $('progIntV').textContent = $('progInt').value + '%'; pushProgrammer(); };
+function pushProgrammer() {
+  if (!selected.size) { flash($('progMsg'), 'Select one or more fixtures first.', false); return; }
+  const look = { color: $('progColor').value, intensity: +$('progInt').value / 100 };
+  const v = {}; selected.forEach(n => { const f = rig.fixtures.find(x => x.name === n); if (f && f.light !== false) v[n] = { ...(state?.programmer?.[n] || {}), ...look }; });
+  cmd('programmer', v);
+}
+function pushPT() {
+  const pan = +$('progPan').value / 1000, tilt = +$('progTilt').value / 1000;
+  $('panV').textContent = Math.round(pan * 100) + '%'; $('tiltV').textContent = Math.round(tilt * 100) + '%';
+  const v = {};
+  selected.forEach(n => { const f = rig.fixtures.find(x => x.name === n); if (f?.mover) v[n] = { ...(state?.programmer?.[n] || {}), pan, tilt }; });
+  if (Object.keys(v).length) cmd('programmer', v);
+}
+$('progPan').oninput = pushPT; $('progTilt').oninput = pushPT;
+function updatePTBox() { $('ptBox').style.display = [...selected].some(n => rig.fixtures.find(x => x.name === n)?.mover) ? 'block' : 'none'; }
+$('posStore').onclick = async () => {
+  try { const name = $('posName').value.trim(); const r = await api('/api/position', { name });
+        rig.positions = r.positions; renderPositions(); $('posName').value = ''; flash($('progMsg'), `Stored position "${name}".`, true); }
+  catch (e) { flash($('progMsg'), e.message, false); }
+};
+function renderPositions() {
+  const active = state?.position;
+  $('positions').innerHTML = (rig.positions || []).map(p => `<div class="scene">
+     <button class="btn go ${active === p.name ? 'on' : ''}" data-pgo="${p.name}">${p.name} <span class="muted">${Object.keys(p.pan_tilt).length} movers</span></button>
+     <button class="btn small" data-pdel="${p.name}">Delete</button></div>`).join('') || '<p class="muted">No positions yet. Select moving heads, set pan and tilt, then Store position.</p>';
+  document.querySelectorAll('[data-pgo]').forEach(b => b.onclick = () => cmd('position', state?.position === b.dataset.pgo ? null : b.dataset.pgo));
+  document.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => { const r = await api('/api/position', { name: b.dataset.pdel, delete: true }); rig.positions = r.positions; renderPositions(); });
+}
+$('cueRelease').onclick = () => api('/api/release');
+$('progAll').onclick = () => { selected = new Set(rig.fixtures.map(f => f.name)); refreshSelection(); };
+$('progNone').onclick = () => { selected.clear(); refreshSelection(); };
+$('progClear').onclick = () => cmd('programmer_clear');
+$('sceneStore').onclick = async () => {
+  try {
+    const name = $('sceneName').value.trim();
+    const sfx = {};
+    if (+$('cueFog').value > 0) sfx.fog = +$('cueFog').value;
+    if ($('cueHaze').value !== '') sfx.haze = +$('cueHaze').value;
+    if ($('cueBub').value) sfx.bubbles = $('cueBub').value === 'on';
+    if (+$('cueSparks').value > 0) sfx.sparks = +$('cueSparks').value;
+    const r = await api('/api/scene', { name, fade: +$('cueFade').value || 0, sfx: Object.keys(sfx).length ? sfx : undefined });
+    rig.scenes = r.scenes; renderScenes(); $('sceneName').value = '';
+    flash($('progMsg'), `Stored "${name}".`, true);
+  } catch (e) { flash($('progMsg'), e.message, false); }
+};
+function renderScenes() {
+  const active = state?.scene;
+  const desc = s => [Object.keys(s.looks || {}).length + ' fx', s.positions ? 'positions' : '', s.fade ? s.fade + 's fade' : '',
+                     ...Object.entries(s.sfx || {}).map(([k, v]) => k + (typeof v === 'number' ? ' ' + v : v === true ? ' on' : v === false ? ' off' : ''))].filter(Boolean).join(' · ');
+  $('scenes').innerHTML = (rig.scenes || []).map((s, i) => `<div class="scene">
+     <button class="btn go ${active === s.name ? 'on' : ''}" data-go="${s.name}">${i + 1}. ${s.name}<br><span class="muted">${desc(s)}</span></button>
+     <button class="btn small" data-up="${i}">↑</button>
+     <button class="btn small" data-del="${s.name}">Delete</button></div>`).join('') || '<p class="muted">No cues yet.</p>';
+  document.querySelectorAll('[data-up]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.up; if (i === 0) return;
+    const sc = rig.scenes.slice(); [sc[i - 1], sc[i]] = [sc[i], sc[i - 1]];
+    const body = { ...rig, scenes: sc, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, ...f }) => f) };
+    try { const r = await api('/api/rig', body); rig.scenes = r.rig.scenes; renderScenes(); } catch (e) { flash($('progMsg'), e.message, false); }
+  });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => cmd('scene', state?.scene === b.dataset.go ? null : b.dataset.go));
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/scene', { name: b.dataset.del, delete: true }); rig.scenes = r.scenes; renderScenes();
+  });
+}
+
+// ---------------------------------------------------------------- save
+$('apply').onclick = async () => {
+  if (histT) histCommit();
+  try {
+    const body = { ...rig, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, ...f }) => f) };
+    const r = await api('/api/rig', body);
+    rig = r.rig; buildFixtures(); refreshSelection(); renderPatch();
+    restoring = true; setDirty(false); restoring = false;
+    clearTimeout(histT); histT = null; hist[hi] = snap(); savedSnap = hist[hi]; updUR();
+    $('apply').textContent = 'Saved'; setTimeout(() => $('apply').textContent = 'Save & apply', 1500);
+  } catch (e) { alert('Not saved: ' + e.message); }
+};
+
+// tabs
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'patch') renderPatch();
+});
+
+// ---------------------------------------------------------------- start
+async function poll() {
+  try {
+    state = await (await fetch('/state')).json();
+    pollBeat = state.beat; pollAt = performance.now();
+    if (state.fixtures) { let i = 0; cellIndex = {}; for (const [n, c] of Object.entries(state.fixtures)) { cellIndex[n] = i; i += c.length; } }
+    if (Math.random() < 0.15) { renderScenesActive(); }
+  } catch (e) {}
+  setTimeout(poll, 70);
+}
+let lastScene, lastPos;
+function renderScenesActive() {
+  if (state.scene !== lastScene) { lastScene = state.scene; renderScenes(); }
+  if (state.position !== lastPos) { lastPos = state.position; renderPositions(); }
+  document.querySelectorAll('#fxlist .fx').forEach(el => { const c = state.fixtures?.[el.dataset.name]?.[0]; if (c) el.querySelector('.sw').style.background = c; });
+}
+(async () => {
+  rig = await api('/api/rig');
+  buildStage(); buildFixtures(); renderList(); renderScenes(); renderPositions(); renderPatch(); setCam('persp'); resize();
+  histReset();
+  loop(); poll(); loadLibrary();
+})();
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>

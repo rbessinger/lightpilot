@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPilot is running</title>
+<style>
+  body { margin:0; background:#0b0b0f; color:#f2f2f5; font:16px -apple-system, system-ui, sans-serif; display:flex; min-height:100vh; align-items:center; justify-content:center; }
+  .card { background:#15151c; border:1px solid #2a2a36; border-radius:20px; padding:36px; max-width:760px; width:92%; display:grid; grid-template-columns:260px 1fr; gap:32px; align-items:center; }
+  h1 { margin:0 0 6px; font-size:26px; letter-spacing:.5px; }
+  .ok { color:#3ddc84; font-weight:600; }
+  .warn { color:#ffb020; font-weight:600; }
+  p { color:#a0a0b0; line-height:1.5; margin:8px 0; }
+  #qr { background:#fff; border-radius:14px; padding:14px; display:flex; align-items:center; justify-content:center; }
+  #qr img { width:232px; height:232px; image-rendering:pixelated; }
+  .url { font-family:ui-monospace, Menlo, monospace; font-size:15px; color:#fff; background:#1f1f29; padding:6px 10px; border-radius:8px; display:inline-block; margin:4px 0 10px; }
+  a.btn { display:inline-block; margin:6px 8px 0 0; padding:12px 18px; border-radius:12px; text-decoration:none; font-weight:600; color:#fff; background:#ff3c5a; }
+  a.btn.alt { background:#262633; border:1px solid #3a3a48; }
+  small { color:#70707e; }
+  .upd { margin-top:18px; padding-top:14px; border-top:1px solid #2a2a36; font-size:14px; color:#c0c0cc; }
+  .upd ul { margin:6px 0 0; padding-left:18px; color:#a0a0b0; font-size:13px; }
+  .upd .row { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
+  .upd button { border:0; border-radius:10px; padding:9px 14px; font-weight:600; font-size:13px; background:#3ddc84; color:#000; cursor:pointer; }
+  .upd button.ghost { background:#262633; color:#fff; border:1px solid #3a3a48; }
+  .upd button.stop { color:#ff6a7f; }
+  .upd button:disabled { opacity:.5; }
+  .hide { display:none; }
+  .new { color:#3ddc84; font-weight:600; }
+  @media (max-width:640px) { .card { grid-template-columns:1fr; text-align:center; } #qr { margin:0 auto; } }
+</style>
+<script src="/static/vendor/qrcode.js"></script>
+</head>
+<body>
+<div class="card">
+  <div id="qr"></div>
+  <div>
+    <h1>LightPilot is running</h1>
+    <p id="status">Checking…</p>
+    <p>Scan with your phone's camera (same Wi-Fi as this Mac) to open the controller:</p>
+    <div class="url">{{URL}}</div><br>
+    <a class="btn" href="/both" target="_blank">Controller + Rig Studio</a>
+    <a class="btn alt" href="/" target="_blank">Controller</a>
+    <a class="btn alt" href="/rig" target="_blank">Rig Studio</a>
+    <p><small>Each opens in its own tab, so you can keep any of them open at the same time, on this Mac and on your phone.</small></p>
+    <div class="upd" id="upd">
+      <div><b>LightPilot <span id="ver">…</span></b> · <span id="updStatus">checking for updates…</span></div>
+      <ul id="changes"></ul>
+      <div class="row">
+        <button id="updNow" class="hide">Update now</button>
+        <button id="updCheck" class="ghost">Check for updates</button>
+        <button id="updUndo" class="ghost hide">Undo last update</button>
+        <button id="quit" class="ghost stop">Stop LightPilot</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const url = "{{URL}}";
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  document.getElementById('qr').innerHTML = qr.createImgTag(8, 0);
+  fetch('/state').then(r => r.json()).then(s => {
+    const el = document.getElementById('status');
+    el.innerHTML = s.output === 'simulator'
+      ? '<span class="warn">Preview mode:</span> no USB DMX interface found, lights are shown on screen only. Plug it in and reopen LightPilot.'
+      : '<span class="ok">Connected:</span> ' + s.output + ' · ' + s.cells.length + ' lights';
+  });
+  // ---- updates
+  const $ = id => document.getElementById(id);
+  function showUpd(u) {
+    $('ver').textContent = u.version;
+    $('updUndo').classList.toggle('hide', !u.can_undo);
+    $('changes').innerHTML = '';
+    if (!u.enabled) { $('updStatus').textContent = 'updates are not set up on this install'; $('updCheck').classList.add('hide'); $('updNow').classList.add('hide'); return; }
+    if (u.available) {
+      $('updStatus').innerHTML = `<span class="new">Version ${u.remote_version || 'update'} is ready</span>`;
+      $('changes').innerHTML = u.changes.map(c => `<li>${c.replace(/</g, '&lt;')}</li>`).join('');
+      $('updNow').classList.remove('hide');
+    } else {
+      $('updNow').classList.add('hide');
+      $('updStatus').textContent = u.error ? "couldn't check (no internet?). It will try again next time you open LightPilot." : 'up to date';
+    }
+  }
+  async function waitForRestart(msg) {
+    $('updStatus').textContent = msg;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try { const u = await (await fetch('/api/update')).json(); if (u.version) { location.reload(); return; } } catch (e) {}
+    }
+    $('updStatus').textContent = 'LightPilot did not come back. Open it again from your Applications folder.';
+  }
+  fetch('/api/update?check=1').then(r => r.json()).then(showUpd).catch(() => {});
+  $('updCheck').onclick = async () => { $('updStatus').textContent = 'checking…'; showUpd(await (await fetch('/api/update?check=1')).json()); };
+  $('updNow').onclick = async () => {
+    $('updNow').disabled = true; $('updStatus').textContent = 'updating (about 20 seconds)…';
+    const r = await (await fetch('/api/update/apply', {method:'POST', body:'{}'})).json();
+    if (r.error) { $('updStatus').textContent = 'update failed, nothing changed: ' + r.error; $('updNow').disabled = false; return; }
+    waitForRestart('updated, restarting…');
+  };
+  $('updUndo').onclick = async () => {
+    if (!confirm('Go back to the version you had before the last update?')) return;
+    const r = await (await fetch('/api/update/undo', {method:'POST', body:'{}'})).json();
+    if (r.error) { alert(r.error); return; }
+    waitForRestart('going back, restarting…');
+  };
+  $('quit').onclick = async () => {
+    if (!confirm('Stop LightPilot? The lights will black out.')) return;
+    await fetch('/api/quit', {method:'POST', body:'{}'});
+    document.body.innerHTML = '<div class="card" style="display:block;text-align:center"><h1>LightPilot stopped</h1><p>Open it again any time from your Applications folder.</p></div>';
+  };
+</script>
+</body>
+</html>

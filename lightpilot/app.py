@@ -1,0 +1,639 @@
+"""LightPilot: autonomous, music-driven DMX lighting.
+
+    python3 -m lightpilot --patch shows/tetra12_x4.json --output enttec
+
+Open the printed URL on your phone (same Wi-Fi) for the controller and live preview.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import struct
+import urllib.parse
+import sys
+import threading
+import time
+import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import numpy as np
+
+from .audio import Analyzer, LinkClock, start_input
+from . import library as lib
+from . import updater
+from .engine import Engine, PALETTES, STYLES
+from .fixtures import load_patch, fixtures_from_dict, scan_library
+from .output import build_frames, make_output
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PROFILES = os.path.join(ROOT, "profiles")
+STATIC = os.path.join(HERE, "static")
+CTYPES = {".js": "text/javascript", ".html": "text/html; charset=utf-8", ".css": "text/css",
+          ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain"}
+
+
+class Show:
+    def __init__(self, fixtures, output, style="club", show_path=None):
+        self.fixtures = fixtures
+        self.show_path = show_path
+        self.doc = {}
+        if show_path:
+            with open(show_path) as f:
+                self.doc = json.load(f)
+        self.analyzer = Analyzer()
+        self.engine = Engine(fixtures, style)
+        self.engine.scenes = self.doc.get("scenes", [])
+        self.engine.positions = self.doc.get("positions", [])
+        self.engine.set_perf(self.doc.get("performance", {}))
+        self.output = output
+        self.looks = []
+        self.frames = {}
+        self.running = True
+        self.t0 = time.monotonic()
+        self._out_ready = threading.Event()
+        self.output_ok = True
+
+    def apply_rig(self, doc: dict, save=True):
+        """Validate a rig from Rig Studio, swap it in live, and save it to the show file."""
+        base = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else ROOT
+        fixtures = fixtures_from_dict(doc, base)      # raises ValueError on conflicts
+        old = self.engine
+        eng = Engine(fixtures, old.style)
+        eng.ov.update({k: v for k, v in old.ov.items() if k not in ("scene", "identify")})
+        eng.palette, eng.palette_lock, eng.effect_lock = old.palette, old.palette_lock, old.effect_lock
+        eng.palette_pool, eng.movement_lock, eng.movement = old.palette_pool, old.movement_lock, old.movement
+        if eng.effect_lock:
+            eng.group_fx = [eng.effect_lock] * len(eng.groups)
+        names = {f.name for f in fixtures}
+        eng.programmer = {k: v for k, v in old.programmer.items() if k in names}
+        eng.scenes = doc.get("scenes", old.scenes)
+        eng.positions = doc.get("positions", old.positions)
+        eng.sfx = old.sfx
+        eng.perf, eng.bump_until, eng.bo_level, eng.last_bpm = old.perf, old.bump_until, old.bo_level, old.last_bpm
+        self.doc = {**self.doc, **doc, "scenes": eng.scenes, "positions": eng.positions, "performance": eng.perf}
+        # blank channels that are no longer patched (sent by the output thread, never from here)
+        self.frames = {uni: bytes(512) for uni in self.frames}
+        self._out_ready.set()
+        self.fixtures, self.engine = fixtures, eng
+        if save and self.show_path:
+            self.save()
+
+    def save(self):
+        tmp = self.show_path + ".tmp"
+        if os.path.exists(self.show_path):
+            os.replace(self.show_path, self.show_path + ".bak")
+        with open(tmp, "w") as f:
+            json.dump(self.doc, f, indent=2)
+        os.replace(tmp, self.show_path)
+
+    def rig_doc(self):
+        """Current rig for Rig Studio, with profile details resolved."""
+        out = dict(self.doc)
+        out["fixtures"] = []
+        for f in self.fixtures:
+            out["fixtures"].append({
+                "name": f.name, "profile": f.profile_path, "mode": f.mode, "universe": f.universe,
+                "address": f.address, "x": f.x, "y": f.y, "z": f.z, "aim": f.aim, "yaw": f.yaw,
+                "beam": f.beam, "group": f.group,
+                "footprint": f.profile.footprint, "cells": f.profile.cells,
+                "label": f"{f.profile.manufacturer} {f.profile.name}" + (f" [{f.profile.mode}]" if f.profile.mode else ""),
+                "roles": [c.role for c in f.profile.channels], "mover": f.profile.is_mover,
+                "light": f.profile.is_light, "sfx": f.profile.sfx,
+            })
+        out["scenes"] = self.engine.scenes
+        out["positions"] = self.engine.positions
+        return out
+
+    def tick(self):
+        with self.analyzer.lock:
+            snap = self.analyzer.snapshot()
+        self.looks = self.engine.render(snap)
+        self.frames = build_frames(self.fixtures, self.engine.cells, self.looks, time.monotonic() - self.t0,
+                                   self.engine.sfx_levels())
+        self._out_ready.set()
+        self.snap = snap
+
+    def _output_loop(self):
+        """Sends the newest frames as fast as the interface takes them (DMX refresh is ~44 Hz).
+        Runs apart from rendering so a slow USB interface never delays the lights' timing."""
+        last_err = 0.0
+        while self.running:
+            self._out_ready.wait(0.1)
+            self._out_ready.clear()
+            frames = dict(self.frames)
+            try:
+                for uni, data in frames.items():
+                    self.output.send(uni, data)
+            except Exception as e:
+                self.output_ok = False
+                if time.monotonic() - last_err > 5:
+                    print("DMX output error (retrying):", e, file=sys.stderr)
+                    last_err = time.monotonic()
+                time.sleep(0.5)
+                if hasattr(self.output, "reopen"):
+                    try:
+                        self.output.reopen()
+                        print("DMX interface reconnected", file=sys.stderr)
+                    except Exception:
+                        pass
+            else:
+                self.output_ok = True
+
+    def loop(self, hz=40):
+        threading.Thread(target=self._output_loop, daemon=True).start()
+        period = 1 / hz
+        nxt = time.monotonic()
+        while self.running:
+            try:
+                self.tick()
+            except Exception as e:  # never let one bad frame kill the show
+                print("render error:", e, file=sys.stderr)
+            nxt += period
+            time.sleep(max(0, nxt - time.monotonic()))
+            if time.monotonic() - nxt > 1:
+                nxt = time.monotonic()
+
+    def state(self):
+        e = self.engine
+        cells = []
+        for L in self.looks:
+            r, g, b = (max(0, min(255, int(c * L.intensity * 255))) for c in L.rgb)
+            cells.append(f"#{r:02x}{g:02x}{b:02x}")
+        s = getattr(self, "snap", {})
+        per_fx, pt = {}, {}
+        for (f, _c), col, L in zip(e.cells, cells, self.looks):
+            per_fx.setdefault(f.name, []).append(col)
+            if f.profile.is_mover:
+                pt[f.name] = [round(L.pan, 3), round(L.tilt, 3)]
+        return {
+            "fixtures": per_fx, "pan_tilt": pt, "scenes": [x["name"] for x in e.scenes], "scene": e.ov.get("scene"),
+            "identify": e.ov.get("identify"), "programmer": e.programmer,
+            "positions": [x["name"] for x in e.positions], "position": e.ov.get("position"),
+            "cue_index": e.cue_index, "sfx": e.sfx_status(), "warning": e.warning,
+            "cells": cells, "section": e.section, "effect": e.effect, "palette": e.palette,
+            "palette_lock": e.palette_lock, "effect_lock": e.effect_lock, "style": e.style,
+            "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
+            "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
+            "perf": e.perf, "fx_view": e.fx_view, "history": e.history, "output": self.output.name if self.output_ok else "DMX disconnected",
+            "styles": list(STYLES), "effects": e.effects,
+            "palette_name": lib.PALETTES[e.palette]["name"],
+            "palette_colors": [lib.to_hex(c) for c in lib.PALETTES[e.palette]["colors"]],
+            "palette_pool": e.palette_pool, "effect_name": lib.EFFECTS.get(e.effect, {}).get("name", e.effect),
+            "movement": e.movement, "movement_lock": e.movement_lock,
+            "movement_name": lib.MOVEMENTS.get(e.movement, {}).get("name", ""),
+            "has_movers": any(f.profile.is_mover for f in self.fixtures),
+            "auto_groups": e.auto_groups,
+            "groups": [{"name": g["name"], "effect": lib.EFFECTS.get(e.group_fx[i], {}).get("name", ""),
+                        "fixtures": sorted({e.cells[c][0].name for c in g["cells"]})} for i, g in enumerate(e.groups)],
+        }
+
+
+def control(show: Show, parts: list, value=None):
+    """One command surface for the phone UI, Companion (HTTP GET) and OSC.
+
+    parts is the path after /api/, e.g. ["cue", "First dance"], ["fog", "burst", "3"].
+    """
+    e = show.engine
+    p = [urllib.parse.unquote(x) for x in parts if x != ""]
+    if not p:
+        raise ValueError("empty command")
+    head, rest = p[0].lower(), p[1:]
+    arg = rest[0] if rest else value
+
+    def onoff(cur, v):
+        v = str(v).lower() if v is not None else "toggle"
+        return (not cur) if v in ("toggle", "") else v in ("on", "1", "true", "yes")
+
+    if head in ("go", "back", "release", "programmer_clear", "next", "stop_sfx"):
+        return e.command(head)
+    if head == "stop":
+        return e.command("stop_sfx")
+    if head == "cue":
+        return e.command("cue", " ".join(rest) if rest else value)
+    if head == "position":
+        name = " ".join(rest) if rest else value
+        return e.command("position", None if str(name).lower() in ("release", "none", "off") else name)
+    if head == "fog":
+        if arg in ("burst",):
+            return e.command("fog_burst", float(rest[1]) if len(rest) > 1 else float(value or 3))
+        return e.command("fog", onoff(e.sfx["fog_hold"], arg))
+    if head == "haze":
+        v = float(arg)
+        return e.command("haze", v / 100 if v > 1 else v)
+    if head == "bubbles":
+        return e.command("bubbles", onoff(e.sfx["bubbles"], arg))
+    if head == "autofog":
+        return e.command("auto_fog", onoff(e.sfx["auto_fog"], arg))
+    if head == "sparks":
+        sub = (str(arg).lower() if arg is not None else "")
+        if sub == "arm":
+            return e.command("sparks_arm")
+        if sub == "disarm":
+            return e.command("sparks_disarm")
+        if sub == "fire":
+            return e.command("sparks_fire", float(rest[1]) if len(rest) > 1 else float(value or 2))
+        if sub == "hold":
+            return e.command("sparks_hold", onoff(e.sfx["sparks_hold"], rest[1] if len(rest) > 1 else value))
+        if sub == "height":
+            v = float(rest[1] if len(rest) > 1 else value)
+            return e.command("sparks_height", v / 100 if v > 1 else v)
+        raise ValueError("sparks: use arm, disarm, fire/<seconds>, hold/on|off, height/<0-100>")
+    if head in ("blackout", "blinder", "strobe") and str(arg).lower() in ("press", "release"):
+        return e.command("perf_" + str(arg).lower(), head)          # honours the button's Flash/Toggle/Bump setting
+    if head in ("press", "release"):
+        return e.command("perf_" + head, str(arg).lower())
+    if head in ("blackout", "blinder", "strobe", "autopilot"):
+        return e.command(head, onoff(e.ov[head], arg))
+    if head == "master":
+        v = float(arg)
+        return e.command("master", v / 100 if v > 1 else v)
+    if head in ("style", "vibe"):
+        return e.command("style", arg)
+    if head in ("palette", "effect", "color", "identify", "scene", "movement"):
+        return e.command(head, None if str(arg).lower() in ("auto", "none", "") else arg) if head in ("palette", "effect", "movement") \
+            else e.command(head, arg)
+    if head in ("pool", "palette_pool"):
+        return e.command("palette_pool", None if str(arg).lower() in ("auto", "all", "none", "") else str(arg).lower())
+    if head == "gain":
+        show.analyzer.gain = float(arg)
+        return
+    raise ValueError(f"unknown command: {'/'.join(p)}")
+
+
+def status(show: Show) -> dict:
+    """Compact status for Companion variables / feedback."""
+    e, s = show.engine, getattr(show, "snap", {})
+    sx = e.sfx_status()
+    return {"section": e.section if e.ov["autopilot"] else "manual", "bpm": round(s.get("bpm", 0)),
+            "cue": e.ov["scene"] or "", "next_cue": (e.scenes[(e.cue_index + 1) % len(e.scenes)]["name"] if e.scenes else ""),
+            "position": e.ov["position"] or "", "style": e.style, "blackout": e.ov["blackout"],
+            "blinder": e.ov["blinder"], "strobe": e.ov["strobe"],
+            "autopilot": e.ov["autopilot"], "fog": sx["fog"], "haze": round(sx["haze"] * 100),
+            "bubbles": sx["bubbles"], "sparks_armed": sx["sparks_armed"], "sparks_armed_left": sx["sparks_armed_left"],
+            "sparks_firing": sx["sparks_firing"], "warning": e.warning,
+            "cues": [x["name"] for x in e.scenes], "positions": [x["name"] for x in e.positions]}
+
+
+def osc_server(show: Show, port: int):
+    """Minimal OSC listener: /lightpilot/<command>/<...> [optional int/float/string arg]."""
+    def read_str(b, i):
+        j = b.index(b"\x00", i)
+        return b[i:j].decode(errors="replace"), (j + 4) & ~3
+
+    def handle(data):
+        if data.startswith(b"#bundle"):
+            i = 16
+            while i + 4 <= len(data):
+                n = struct.unpack(">i", data[i:i + 4])[0]
+                handle(data[i + 4:i + 4 + n])
+                i += 4 + n
+            return
+        addr, i = read_str(data, 0)
+        args = []
+        if i < len(data) and data[i:i + 1] == b",":
+            tags, i = read_str(data, i)
+            for t in tags[1:]:
+                if t == "i":
+                    args.append(struct.unpack(">i", data[i:i + 4])[0]); i += 4
+                elif t == "f":
+                    args.append(struct.unpack(">f", data[i:i + 4])[0]); i += 4
+                elif t == "s":
+                    v, i = read_str(data, i); args.append(v)
+                elif t == "T":
+                    args.append("on")
+                elif t == "F":
+                    args.append("off")
+        parts = [x for x in addr.split("/") if x]
+        if parts and parts[0].lower() == "lightpilot":
+            parts = parts[1:]
+        control(show, parts, args[0] if args else None)
+
+    def run():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.bind(("0.0.0.0", port))
+        while True:
+            data, _ = sock.recvfrom(4096)
+            try:
+                handle(data)
+            except Exception as ex:
+                print("OSC:", ex, file=sys.stderr)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+LOOKS_JSON = json.dumps(lib.catalog()).encode()
+
+
+def serve(show: Show, port: int):
+    def page(name):
+        with open(os.path.join(HERE, name), "rb") as f:
+            return f.read()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="application/json"):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, obj, code=200):
+            self._send(code, json.dumps(obj).encode())
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path == "/state":
+                self._json(show.state())
+            elif path == "/api/rig":
+                self._json(show.rig_doc())
+            elif path == "/api/update":
+                self._json(updater.check() if "check" in self.path else updater.status())
+            elif path == "/api/looks":
+                self._send(200, LOOKS_JSON)
+            elif path == "/api/library":
+                self._json(scan_library(PROFILES))
+            elif path == "/api/status":
+                self._json(status(show))
+            elif path.startswith("/api/") and path not in ("/api/rig", "/api/library", "/api/looks", "/api/update"):
+                # Companion / browser friendly: GET /api/cue/First%20dance, /api/fog/burst/3 ...
+                try:
+                    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    control(show, path[len("/api/"):].split("/"), (q.get("value") or [None])[0])
+                    self._json({"ok": True, **status(show)})
+                except Exception as ex:
+                    self._json({"error": str(ex)}, 400)
+            elif path in ("/start", "/start/"):
+                self._send(200, page("start.html").replace(b"{{URL}}", f"http://{local_ip()}:{self.server.server_address[1]}".encode()),
+                           CTYPES[".html"])
+            elif path in ("/both", "/both/"):
+                self._send(200, page("both.html"), CTYPES[".html"])
+            elif path in ("/rig", "/rig/"):
+                self._send(200, page("rig.html"), CTYPES[".html"])
+            elif path.startswith("/static/"):
+                full = os.path.normpath(os.path.join(STATIC, path[len("/static/"):]))
+                if not full.startswith(STATIC) or not os.path.isfile(full):
+                    return self._send(404, b"not found", "text/plain")
+                with open(full, "rb") as f:
+                    self._send(200, f.read(), CTYPES.get(os.path.splitext(full)[1], "application/octet-stream"))
+            else:
+                self._send(200, page("ui.html"), CTYPES[".html"])
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            path = self.path.split("?")[0]
+            try:
+                d = json.loads(self.rfile.read(n) or b"{}")
+                if path == "/api/rig":
+                    show.apply_rig(d)
+                    return self._json({"ok": True, "rig": show.rig_doc()})
+                if path == "/api/scene":
+                    name = (d.get("name") or "").strip()
+                    if not name:
+                        raise ValueError("scene needs a name")
+                    scenes = [x for x in show.engine.scenes if x["name"] != name]
+                    if not d.get("delete"):
+                        prog = show.engine.programmer
+                        looks = d.get("looks") or {k: {"color": v["color"], "intensity": v.get("intensity", 1)}
+                                                   for k, v in prog.items() if "color" in v}
+                        positions = d.get("positions") or {k: {"pan": v["pan"], "tilt": v["tilt"]}
+                                                           for k, v in prog.items() if "pan" in v and "tilt" in v}
+                        if not looks and not positions and not d.get("sfx"):
+                            raise ValueError("nothing to store: set some fixtures in the programmer first")
+                        cue = {"name": name, "fade": float(d.get("fade", 1.0)), "looks": looks}
+                        if positions:
+                            cue["positions"] = positions
+                        if d.get("sfx"):
+                            cue["sfx"] = d["sfx"]
+                        old = [i for i, x in enumerate(show.engine.scenes) if x["name"] == name]
+                        if old:
+                            scenes.insert(old[0], cue)       # keep its place in the cue list
+                        else:
+                            scenes.append(cue)
+                    show.engine.scenes = scenes
+                    show.doc["scenes"] = scenes
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "scenes": scenes})
+                if path == "/api/update/apply":
+                    res = updater.apply()
+                    if res.get("updated"):
+                        threading.Timer(0.8, updater.restart).start()
+                    return self._json({"ok": True, **res})
+                if path == "/api/update/undo":
+                    res = updater.rollback()
+                    threading.Timer(0.8, updater.restart).start()
+                    return self._json({"ok": True, **res})
+                if path == "/api/quit":
+                    show.engine.command("blackout", True)
+                    def _bye():
+                        time.sleep(0.5)
+                        os._exit(0)
+                    threading.Thread(target=_bye, daemon=True).start()
+                    return self._json({"ok": True})
+                if path == "/api/perf":
+                    perf = show.engine.command("perf", d)
+                    show.doc["performance"] = perf
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "perf": perf})
+                if path == "/api/position":
+                    name = (d.get("name") or "").strip()
+                    if not name:
+                        raise ValueError("position needs a name")
+                    pos = [x for x in show.engine.positions if x["name"] != name]
+                    if not d.get("delete"):
+                        pt = {k: {"pan": v["pan"], "tilt": v["tilt"]} for k, v in show.engine.programmer.items()
+                              if "pan" in v and "tilt" in v}
+                        if not pt:
+                            raise ValueError("set pan/tilt for some moving heads in the programmer first")
+                        pos.append({"name": name, "pan_tilt": pt})
+                    show.engine.positions = pos
+                    show.doc["positions"] = pos
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "positions": pos})
+                if path.startswith("/api/"):
+                    control(show, path[len("/api/"):].split("/"), d.get("value"))
+                    return self._json({"ok": True, **status(show)})
+                if d.get("action") == "gain":
+                    show.analyzer.gain = float(d["value"])
+                else:
+                    show.engine.command(d.get("action"), d.get("value"))
+                self._json({"ok": True})
+            except Exception as ex:
+                self._json({"error": str(ex)}, 400)
+
+    srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def play_wav(show: Show, path: str, realtime=True):
+    """Feed a WAV file instead of a live input (for testing without a gig)."""
+    with wave.open(path) as w:
+        sr, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        data = np.frombuffer(w.readframes(n), dtype=np.int16).astype(np.float32) / 32768
+    if ch > 1:
+        data = data.reshape(-1, ch).mean(axis=1)
+    show.analyzer.__init__(sr)
+    block = 512
+    t0 = time.monotonic()
+    for i in range(0, len(data), block):
+        with show.analyzer.lock:
+            show.analyzer.feed(data[i:i + block])
+        if realtime:
+            target = t0 + (i + block) / sr
+            time.sleep(max(0, target - time.monotonic()))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="lightpilot", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--patch", help="show file listing your fixtures (default: shows/my_show.json, created on first run)")
+    p.add_argument("--output", default="auto", help="auto (USB interface if plugged in, else preview) | usb | enttec | opendmx | artnet | sim")
+    p.add_argument("--open", action="store_true", help="open the start page in the browser")
+    p.add_argument("--port", help="serial port for USB DMX (auto-detected if omitted)")
+    p.add_argument("--artnet-target", default="2.255.255.255")
+    p.add_argument("--input", help="audio input device name or index (default system input)")
+    p.add_argument("--wav", help="play a WAV file instead of live audio (testing)")
+    p.add_argument("--style", default="club", choices=list(STYLES))
+    p.add_argument("--web-port", type=int, default=8080)
+    p.add_argument("--osc-port", type=int, default=9000, help="OSC control port (Companion, QLab, TouchOSC)")
+    p.add_argument("--list-inputs", action="store_true")
+    a = p.parse_args(argv)
+
+    if a.list_inputs:
+        import sounddevice as sd
+        print(sd.query_devices())
+        return
+
+    # updates install at launch only (never mid-show); no internet just skips this
+    if updater.enabled() and not a.wav and not a.list_inputs:
+        st = updater.check(timeout=6)
+        if st.get("available"):
+            print(f"Updating LightPilot {st['version']} -> {st.get('remote_version')}...")
+            try:
+                if updater.apply().get("updated"):
+                    print("Updated. Restarting...")
+                    updater.restart()
+            except Exception as e:
+                print(f"Update skipped ({e}); starting the current version.")
+        elif st.get("error"):
+            print(f"Update check skipped ({st['error']}).")
+
+    def _periodic_check():
+        while True:
+            time.sleep(1800)
+            updater.check()
+    if updater.enabled():
+        threading.Thread(target=_periodic_check, daemon=True).start()
+
+    if not a.patch:
+        a.patch = os.path.join(ROOT, "shows", "my_show.json")
+        if not os.path.exists(a.patch):
+            import shutil
+            shutil.copy(os.path.join(ROOT, "shows", "tetra12_x4.json"), a.patch)
+            print("Created shows/my_show.json from the 4x Tetra 12 template (edit it in Rig Studio).")
+    fixtures = load_patch(a.patch)
+    for f in fixtures:
+        print(f"  {f.name:<14} U{f.universe} @{f.address:<3} {f.profile.describe()}")
+    output = make_output(a.output, port=a.port, target=a.artnet_target)
+    show = Show(fixtures, output, a.style, show_path=a.patch)
+
+    link = LinkClock()
+    if link.available():
+        show.analyzer.link = link
+        print("Ableton Link: listening (turn on Link in Serato / Beat Link Trigger)")
+    else:
+        print("Ableton Link: library not installed, using audio beat tracking")
+
+    try:
+        serve(show, a.web_port)
+    except OSError:
+        print(f"\nLightPilot already seems to be running (port {a.web_port} is busy). Opening it instead.")
+        import webbrowser
+        webbrowser.open(f"http://127.0.0.1:{a.web_port}/start")
+        return
+    osc_server(show, a.osc_port)
+    print(f"\nOutput: {output.name}")
+    if output.name == "simulator":
+        print("No USB DMX interface found: running in PREVIEW mode (lights shown on screen only).")
+        print("Plug the interface in and restart LightPilot to drive real lights.")
+    print(f"Controller: http://{local_ip()}:{a.web_port}  (open on your phone, same Wi-Fi)")
+    print(f"Rig Studio: http://{local_ip()}:{a.web_port}/rig  (design the rig, patch, program cues)")
+    print(f"Companion / Stream Deck: HTTP GET http://{local_ip()}:{a.web_port}/api/go  ...  or OSC to port {a.osc_port}\n")
+
+    threading.Thread(target=show.loop, daemon=True).start()
+    if a.open:
+        import webbrowser
+        webbrowser.open(f"http://127.0.0.1:{a.web_port}/start")
+    try:
+        if a.wav:
+            play_wav(show, a.wav)
+        else:
+            dev = a.input
+            if dev is not None and dev.isdigit():
+                dev = int(dev)
+            if dev is None:
+                # prefer Serato's virtual audio device when Serato is sharing its output
+                try:
+                    import sounddevice as sd
+                    for i, d in enumerate(sd.query_devices()):
+                        if "serato" in d["name"].lower() and d["max_input_channels"] > 0:
+                            dev = i
+                            print(f"Using Serato's audio: {d['name']}")
+                            break
+                    else:
+                        print("Serato Virtual Audio not found, using the default input (mic)")
+                except Exception:
+                    pass   # reported below when the input fails to open
+            try:
+                stream = start_input(show.analyzer, dev)
+            except Exception as ex:
+                print(f"\nCould not open the audio input ({ex}).")
+                print("Check the input name with --list-inputs, or that Serato Virtual Audio is installed.")
+                print("LightPilot keeps running: lights follow autopilot ambient looks and your phone controls.\n")
+                show.engine.warning = "No audio input: lights are running without music analysis"
+            else:
+                print("Listening… Ctrl+C to stop.")
+            started = time.monotonic()
+            while True:
+                time.sleep(1)
+                quiet = show.analyzer.t - show.analyzer.silent_since
+                if time.monotonic() - started > 20 and quiet > 20 and not show.engine.warning:
+                    msg = ("No audio detected for 20 s. Check the input, the Booth/Serato level, "
+                           "and that Terminal is allowed to use the microphone (System Settings, Privacy & Security, Microphone).")
+                    print(msg)
+                    show.engine.warning = "No audio detected: check the input and microphone permission"
+                elif quiet < 2 and show.engine.warning.startswith("No audio"):
+                    show.engine.warning = ""
+    except KeyboardInterrupt:
+        pass
+    finally:
+        show.running = False
+        time.sleep(0.3)      # let the output thread finish its last frame
+        # leave the rig dark rather than frozen on the last frame
+        for uni in show.frames:
+            output.send(uni, bytes(512))
+        output.close()
+
+
+if __name__ == "__main__":
+    main()

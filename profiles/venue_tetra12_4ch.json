@@ -1,0 +1,6 @@
+{
+  "manufacturer": "Venue",
+  "name": "Tetra 12",
+  "mode": "4ch",
+  "channels": [{"role": "red"}, {"role": "green"}, {"role": "blue"}, {"role": "amber"}]
+}

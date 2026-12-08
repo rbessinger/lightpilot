@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+logs/
+*.bak
+*.tmp
+.lightpilot_prev
+shows/my_show.json
+.DS_Store

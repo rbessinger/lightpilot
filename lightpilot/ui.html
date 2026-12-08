@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>LightPilot</title>
+<style>
+  :root { --bg:#0b0b0f; --card:#16161d; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; padding:12px; padding-bottom:40px; }
+  h1 { font-size:18px; margin:0; letter-spacing:.5px; }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--dim); }
+  .pill.live { color:#44ee88; border-color:#225533; }
+  .pill.bad { color:#fff; background:#c81e1e; border-color:#ff4040; }
+  .stage { background:#000; border:1px solid var(--line); border-radius:14px; padding:18px 10px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .lamp { width:44px; height:44px; border-radius:50%; background:#111; box-shadow:0 0 0 1px #222 inset; transition:background .03s; }
+  .meta { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:10px 0; }
+  .meta div { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; text-align:center; }
+  .meta b { display:block; font-size:16px; }
+  .meta span { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; }
+  .meter { height:6px; background:var(--card); border-radius:3px; overflow:hidden; margin-bottom:12px; }
+  .meter i { display:block; height:100%; background:linear-gradient(90deg,#33dd77,#ffcc00,#ff3c5a); width:0; }
+  h2 { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; margin:16px 0 8px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:16px 6px; font-size:15px; font-weight:600; }
+  button.on { background:var(--accent); border-color:var(--accent); }
+  button.hold { touch-action:none; }
+  button.sel { border-color:var(--text); }
+  .sw { height:44px; border-radius:10px; border:2px solid transparent; }
+  .sw.sel { border-color:#fff; }
+  input[type=range] { width:100%; accent-color:var(--accent); height:32px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .hist { font-size:12px; color:var(--dim); line-height:1.6; }
+  .go { background:#1f7a3f; border-color:#2a9a52; font-size:20px; padding:20px 6px; }
+  .cuebtn { text-align:left; padding:12px; font-size:14px; }
+  .cuebtn small { display:block; color:var(--dim); font-weight:400; font-size:11px; margin-top:2px; }
+  .cuebtn.on { background:var(--accent); border-color:var(--accent); }
+  .cuebtn.on small { color:#fff; }
+  .warn { display:none; background:#3a2a08; border:1px solid #7a5a10; color:#ffd27a; border-radius:10px; padding:10px; margin:10px 0; font-size:13px; }
+  .arm { background:#2a1a08; border-color:#7a4a10; color:#ffb020; }
+  .arm.on { background:#ffb020; color:#000; border-color:#ffb020; }
+  .fire { background:#2a0a0a; border-color:#5a1a1a; color:#ff6a6a; }
+  .fire.ready { background:#c81e1e; border-color:#ff4040; color:#fff; }
+  .fire:disabled { opacity:.35; }
+  .stopall { background:#000; border:2px solid #ff3c5a; color:#ff3c5a; }
+  .toplinks { display:flex; gap:8px; }
+  .toplinks a { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--text); text-decoration:none; }
+  .hidden { display:none; }
+  .hrow { display:flex; justify-content:space-between; align-items:center; }
+  .gear { padding:5px 10px; font-size:11px; border-radius:99px; text-transform:none; letter-spacing:0; color:var(--text); }
+  button.perf small { display:block; font-size:10px; font-weight:500; color:var(--dim); margin-top:3px; letter-spacing:.3px; }
+  button.perf.on small { color:#fff; }
+  button.perf.arming { background:#4a1a22; border-color:var(--accent); }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin-top:10px; }
+  .panel .note { font-size:12px; color:var(--dim); margin:0 0 10px; line-height:1.5; }
+  .pset { border-top:1px solid var(--line); padding:10px 0; }
+  .pset h3 { font-size:13px; margin:0 0 8px; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:8px; }
+  .seg.s4 { grid-template-columns:repeat(5,1fr); }
+  .seg button { padding:9px 4px; font-size:13px; }
+  .pset label { display:flex; justify-content:space-between; font-size:12px; color:var(--dim); margin-top:4px; }
+  .pset label.chk { justify-content:flex-start; }
+  .chk { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--text); margin-top:6px; }
+  .chk input { width:20px; height:20px; accent-color:var(--accent); }
+  .done { width:100%; margin-top:6px; }
+  .nowcard { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; }
+  .strip { height:26px; border-radius:8px; display:flex; overflow:hidden; margin-bottom:8px; }
+  .strip i { flex:1; }
+  .nowtxt { font-size:14px; }
+  .nowtxt span { font-size:11px; color:var(--accent); font-weight:700; letter-spacing:.5px; }
+  .nowsub { font-size:12px; color:var(--dim); margin-top:4px; line-height:1.5; }
+  .nowsub b { color:var(--text); font-weight:600; }
+  .ltabs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:10px 0 8px; }
+  .ltabs button { padding:10px 4px; font-size:13px; }
+  .ltabs button.on { background:var(--text); color:#000; border-color:var(--text); }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; -webkit-overflow-scrolling:touch; }
+  .chips button { flex:none; padding:8px 12px; font-size:12px; border-radius:99px; white-space:nowrap; }
+  .chips button.on { background:var(--accent); border-color:var(--accent); }
+  .chips button small { color:var(--dim); font-weight:500; margin-left:4px; }
+  .chips button.on small { color:#fff; }
+  .note { font-size:12px; color:var(--dim); margin:4px 0 8px; line-height:1.45; }
+  .search { width:100%; background:var(--card); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:10px; font-size:14px; margin-bottom:8px; }
+  .palgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; max-height:420px; overflow-y:auto; }
+  .pal { border:2px solid var(--line); border-radius:12px; overflow:hidden; background:var(--card); text-align:left; padding:0; }
+  .pal .bar { height:30px; display:flex; }
+  .pal .bar i { flex:1; }
+  .pal div.nm { font-size:12px; padding:6px 8px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pal.sel { border-color:#fff; }
+  .pal.cur:not(.sel) { border-color:var(--accent); }
+  .fxlist { display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height:420px; overflow-y:auto; }
+  .fxlist button { padding:10px 8px; font-size:12px; text-align:left; font-weight:600; }
+  .fxlist button small { display:block; color:var(--dim); font-weight:500; margin-top:2px; }
+  .fxlist button.sel { background:var(--accent); border-color:var(--accent); }
+  .fxlist button.sel small { color:#fff; }
+  .fxlist button.cur:not(.sel) { border-color:var(--accent); }
+  .pick { position:relative; border-radius:12px; border:2px solid var(--line); margin:0 !important; min-height:38px; }
+  .pick.on { border-color:#fff; }
+  .pick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><a href="/rig">Rig Studio</a><span id="out" class="pill">…</span></div></div>
+<div class="warn" id="warn"></div>
+<div class="stage" id="stage"></div>
+<div class="meta">
+  <div><b id="sec">–</b><span>Section</span></div>
+  <div><b id="bpm">–</b><span>BPM</span></div>
+  <div><b id="eff">–</b><span>Effect</span></div>
+  <div><b id="beat">–</b><span>Beat</span></div>
+</div>
+<div class="meter"><i id="lvl"></i></div>
+
+<h2 class="hrow">Performance <button class="gear" id="perfGear">&#9881; Button settings</button></h2>
+<div class="grid">
+  <button class="hold perf" data-perf="blinder">BLINDER<small></small></button>
+  <button class="hold perf" data-perf="strobe">STROBE<small></small></button>
+  <button class="hold perf" data-perf="blackout">BLACKOUT<small></small></button>
+</div>
+<div id="perfSet" class="panel hidden">
+  <p class="note">Works like a console: <b>Flash</b> is on while you hold it, <b>Toggle</b> latches on and off with each tap, <b>Bump</b> fires for a set number of beats and drops out on its own. <b>Guard</b> makes you hold the button for half a second so a stray tap can't fire it. These settings also apply to Stream Deck and OSC presses.</p>
+  <div id="perfRows"></div>
+  <button class="done" id="perfDone">Done</button>
+</div>
+
+<div id="cueBox" class="hidden">
+<h2>Cues <span id="nextCue" style="text-transform:none;letter-spacing:0"></span></h2>
+<div class="grid">
+  <button class="go" onclick="api('go')">GO</button>
+  <button onclick="api('back')">BACK</button>
+  <button onclick="api('release')">RELEASE</button>
+</div>
+<div class="grid" id="cues" style="grid-template-columns:1fr 1fr;margin-top:8px"></div>
+</div>
+
+<div id="posBox" class="hidden">
+<h2>Positions</h2>
+<div class="grid" id="positions"></div>
+</div>
+
+<div id="sfxBox" class="hidden">
+<h2>Effects</h2>
+<div class="grid" id="fogRow">
+  <button class="hold" data-hold="fog">FOG (hold)</button>
+  <button onclick="api('fog/burst/3')">FOG 3s</button>
+  <button id="autofog" onclick="api('autofog/toggle')">AUTO FOG</button>
+</div>
+<div id="hazeRow" style="margin-top:8px"><div class="row"><span style="font-size:13px;color:var(--dim);width:70px">Haze <b id="hazeV">0</b>%</span><input type="range" id="haze" min="0" max="100" value="0"></div></div>
+<div class="grid" id="bubRow" style="margin-top:8px"><button id="bub" onclick="api('bubbles/toggle')">BUBBLES</button></div>
+<div id="sparkRow" style="margin-top:8px">
+  <div class="grid">
+    <button class="arm" id="arm">ARM SPARKS</button>
+    <button class="fire" id="fire" disabled>FIRE (hold)</button>
+    <button class="fire" id="fire3" disabled onclick="api('sparks/fire/3')">FIRE 3s</button>
+  </div>
+  <div class="row" style="margin-top:6px"><span style="font-size:13px;color:var(--dim);width:70px">Height</span><input type="range" id="sh" min="0" max="100" value="80"></div>
+</div>
+<button class="stopall" style="width:100%;margin-top:10px" onclick="api('stop')">STOP ALL EFFECTS</button>
+</div>
+
+<h2>Autopilot</h2>
+<div class="grid">
+  <button id="ap" data-toggle="autopilot">AUTO</button>
+  <button onclick="cmd('next')">NEXT LOOK</button>
+  <button id="unlock" onclick="unlockAll()">ALL AUTO</button>
+</div>
+
+<h2>Vibe</h2>
+<div class="grid4" id="styles"></div>
+
+<h2>Look library</h2>
+<div class="nowcard">
+  <div class="strip" id="nowStrip"></div>
+  <div class="nowtxt"><b id="nowPal">–</b> <span id="nowLock"></span></div>
+  <div class="nowsub" id="nowGroups"></div>
+  <div class="nowsub" id="nowMv"></div>
+</div>
+<div class="ltabs">
+  <button data-lt="pal" class="on">Colors</button><button data-lt="fx">Effects</button><button data-lt="mv" id="mvTab">Movement</button>
+</div>
+<div id="lt-pal" class="lt">
+  <div class="chips" id="palCats"></div>
+  <p class="note" id="poolNote"></p>
+  <input class="search" id="palSearch" placeholder="Search colors (e.g. pink, ocean, gold)">
+  <div class="palgrid" id="palGrid"></div>
+</div>
+<div id="lt-fx" class="lt hidden">
+  <div class="chips" id="fxCats"></div>
+  <p class="note">Tap an effect to hold it on every group. Tap it again, or ALL AUTO, to hand it back to autopilot.</p>
+  <div class="fxlist" id="fxList"></div>
+</div>
+<div id="lt-mv" class="lt hidden">
+  <div class="chips" id="mvCats"></div>
+  <p class="note">Moving-head movement. Autopilot changes it with the music; tap one to hold it.</p>
+  <div class="fxlist" id="mvList"></div>
+</div>
+
+<h2>Master</h2>
+<input type="range" id="master" min="0" max="100" value="100">
+
+<h2>Manual color (turns autopilot off)</h2>
+<div class="grid4" id="manual"></div>
+
+<h2>Input gain</h2>
+<input type="range" id="gain" min="10" max="400" value="100">
+
+<h2>Recent sections</h2>
+<div class="hist" id="hist"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let S = null, built = false;
+async function api(path) {
+  const r = await fetch('/api/' + path); const j = await r.json();
+  if (j.error) { $('warn').style.display = 'block'; $('warn').textContent = j.error; setTimeout(() => $('warn').style.display = 'none', 3500); }
+}
+async function cmd(action, value) {
+  await fetch('/cmd', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action, value})});
+}
+// performance buttons: press/release go to the server, which applies Flash / Toggle / Bump
+document.querySelectorAll('[data-perf]').forEach(b => {
+  const name = b.dataset.perf; let t = null, down = false;
+  const fire = () => { t = null; b.classList.remove('arming'); api(name + '/press'); };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); down = true;
+    if (S && S.perf[name].guard) { b.classList.add('arming'); t = setTimeout(fire, 500); } else fire();
+  });
+  const up = e => {
+    e.preventDefault(); if (!down) return; down = false;
+    if (t) { clearTimeout(t); t = null; b.classList.remove('arming'); return; }   // guard not satisfied: nothing fired
+    api(name + '/release');
+  };
+  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+});
+const MODE_TXT = { flash: 'HOLD', toggle: 'TOGGLE' };
+function perfLabel(n, c) { return (c.mode === 'bump' ? c.beats + ' BEAT' + (c.beats == 1 ? '' : 'S') : MODE_TXT[c.mode]) + (c.guard ? ' · GUARD' : ''); }
+async function setPerf(patch) {
+  const r = await fetch('/api/perf', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)});
+  const j = await r.json(); if (j.perf && S) { S.perf = j.perf; renderPerfSet(); }
+}
+function renderPerfSet() {
+  const P = S.perf, seg = (n, key, opts, cls='') => `<div class="seg ${cls}">` + opts.map(([v, t]) =>
+    `<button class="${String(P[n][key]) === String(v) ? 'on' : ''}" onclick='setPerf({${n}:{${key}:${JSON.stringify(v)}}})'>${t}</button>`).join('') + '</div>';
+  const common = n => seg(n, 'mode', [['flash','Flash'],['toggle','Toggle'],['bump','Bump']]) +
+    (P[n].mode === 'bump' ? '<label>Bump length</label>' + seg(n, 'beats', [[1,'1'],[2,'2'],[4,'4'],[8,'8'],[16,'16']], 's4') : '') +
+    `<label class="chk"><input type="checkbox" ${P[n].guard ? 'checked' : ''} onchange='setPerf({${n}:{guard:this.checked}})'> Guard (hold 0.5 s to fire)</label>`;
+  const colorRow = n => {
+    const c = P[n].color, custom = c.startsWith('#');
+    return '<label>Color</label><div class="seg s4">' + [['white','White'],['warm','Warm'],['look','Look'],['manual','Manual']].map(([v, t]) =>
+      `<button class="${c === v ? 'on' : ''}" onclick='setPerf({${n}:{color:"${v}"}})'>${t}</button>`).join('') +
+      `<label class="pick ${custom ? 'on' : ''}" style="background:${custom ? c : 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)'}"><input type="color" value="${custom ? c : '#ff00aa'}" onchange='setPerf({${n}:{color:this.value}})'></label></div>`;
+  };
+  $('perfRows').innerHTML =
+    `<div class="pset"><h3>Blinder</h3>${common('blinder')}
+      <label>Level <span>${Math.round(P.blinder.level * 100)}%</span></label>
+      <input type="range" min="5" max="100" value="${Math.round(P.blinder.level * 100)}" onchange="setPerf({blinder:{level:this.value/100}})">
+      ${colorRow('blinder')}</div>
+     <div class="pset"><h3>Strobe</h3>${common('strobe')}
+      <label>Rate</label>${seg('strobe', 'rate', [['free','Free'],['1/4','1/4'],['1/8','1/8'],['1/16','1/16'],['1/32','1/32']], 's4')}
+      ${P.strobe.rate === 'free' ? `<label>Speed <span>${Math.round(P.strobe.speed * 100)}%</span></label>
+      <input type="range" min="0" max="100" value="${Math.round(P.strobe.speed * 100)}" onchange="setPerf({strobe:{speed:this.value/100}})">` : '<label>Locked to the beat</label>'}
+      ${colorRow('strobe')}</div>
+     <div class="pset"><h3>Blackout</h3>${common('blackout')}
+      <label>Fade time <span>${P.blackout.fade.toFixed(1)} s</span></label>
+      <input type="range" min="0" max="50" value="${Math.round(P.blackout.fade * 10)}" onchange="setPerf({blackout:{fade:this.value/10}})"></div>`;
+}
+$('perfGear').onclick = () => { $('perfSet').classList.toggle('hidden'); if (S) renderPerfSet(); };
+$('perfDone').onclick = () => $('perfSet').classList.add('hidden');
+document.querySelectorAll('[data-hold]').forEach(b => {
+  const a = b.dataset.hold;
+  const on = e => { e.preventDefault(); b.classList.add('on'); cmd(a, true); };
+  const off = e => { e.preventDefault(); b.classList.remove('on'); cmd(a, false); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+  b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+});
+document.querySelectorAll('[data-toggle]').forEach(b => {
+  b.onclick = () => cmd(b.dataset.toggle, !(S && S.ov[b.dataset.toggle]));
+});
+$('master').oninput = e => cmd('master', e.target.value / 100);
+$('haze').oninput = e => { $('hazeV').textContent = e.target.value; api('haze/' + e.target.value); };
+$('sh').oninput = e => api('sparks/height/' + e.target.value);
+$('arm').onclick = () => api(S && S.sfx.sparks_armed ? 'sparks/disarm' : 'sparks/arm');
+(() => { const b = $('fire');
+  const on = e => { e.preventDefault(); if (!b.disabled) api('sparks/hold/on'); };
+  const off = e => { e.preventDefault(); api('sparks/hold/off'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+  b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); })();
+let cueKey = '', posKey = '';
+$('gain').oninput = e => cmd('gain', e.target.value / 100);
+
+function build(s) {
+  $('stage').innerHTML = s.cells.map((_, i) => `<div class="lamp" id="l${i}"></div>`).join('');
+  $('styles').innerHTML = s.styles.map(x => `<button data-style="${x}" onclick="cmd('style','${x}')">${x}</button>`).join('');
+  const manual = ['#ff0000','#ff5a00','#ffb000','#00ff40','#00c8ff','#0030ff','#9000ff','#ff00a0'];
+  $('manual').innerHTML = manual.map(c => `<div class="sw" style="background:${c}" onclick="cmd('color','${c}')"></div>`).join('');
+  built = true;
+}
+// ---------------------------------------------------------------- look library
+let LOOKS = null, palCat = 'all', fxCat = null, mvCat = null;
+const ENERGY = ['', 'calm', 'medium', 'high energy'];
+fetch('/api/looks').then(r => r.json()).then(j => { LOOKS = j; renderPalCats(); renderPalGrid(); renderFxCats(); renderMvCats(); });
+document.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-lt]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.lt').forEach(x => x.classList.toggle('hidden', x.id !== 'lt-' + b.dataset.lt));
+});
+function unlockAll() { api('palette/auto'); api('effect/auto'); api('movement/auto'); api('pool/all'); palCat = 'all'; renderPalCats(); renderPalGrid(); }
+function renderPalCats() {
+  const cats = [{ id: 'all', label: 'All', count: LOOKS.palettes.length }, ...LOOKS.palette_categories];
+  $('palCats').innerHTML = cats.map(c => `<button class="${palCat === c.id ? 'on' : ''}" data-pc="${c.id}">${c.label}<small>${c.count}</small></button>`).join('');
+  document.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => {
+    palCat = b.dataset.pc; api('pool/' + palCat); renderPalCats(); renderPalGrid();
+  });
+  const lab = cats.find(c => c.id === palCat)?.label;
+  $('poolNote').textContent = palCat === 'all'
+    ? 'Autopilot picks from every palette to fit the vibe and the song. Pick a category to keep it to those colors, or tap a palette to hold it.'
+    : `Autopilot now only picks ${lab} colors. Tap a palette to hold it, or All to open it back up.`;
+}
+function renderPalGrid() {
+  const q = $('palSearch').value.trim().toLowerCase();
+  const list = LOOKS.palettes.filter(p => (palCat === 'all' || p.tags.includes(palCat)) && (!q || p.name.toLowerCase().includes(q) || p.tags.some(t => t.includes(q))));
+  $('palGrid').innerHTML = list.map(p => `<button class="pal" data-pal="${p.id}"><div class="bar">${p.colors.map(c => `<i style="background:${c}"></i>`).join('')}</div><div class="nm">${p.name}</div></button>`).join('')
+    || '<p class="note">No palettes match.</p>';
+  document.querySelectorAll('[data-pal]').forEach(b => b.onclick = () => api('palette/' + (S && S.palette_lock === b.dataset.pal ? 'auto' : b.dataset.pal)));
+  markLooks();
+}
+$('palSearch').oninput = renderPalGrid;
+function renderFxCats() {
+  const cats = LOOKS.effect_categories;
+  $('fxCats').innerHTML = ['All', ...cats].map(c => `<button class="${(fxCat || 'All') === c ? 'on' : ''}" data-fc="${c}">${c}</button>`).join('');
+  document.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { fxCat = b.dataset.fc === 'All' ? null : b.dataset.fc; renderFxCats(); });
+  const list = LOOKS.effects.filter(e => !fxCat || e.cat === fxCat);
+  $('fxList').innerHTML = list.map(e => { const [nm, ...rest] = e.name.split(' · ');
+    return `<button data-fx="${e.id}">${nm}<small>${rest.join(' · ')} · ${ENERGY[e.energy]}</small></button>`; }).join('');
+  document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => api('effect/' + (S && S.effect_lock === b.dataset.fx ? 'auto' : b.dataset.fx)));
+  markLooks();
+}
+function renderMvCats() {
+  const shapes = [...new Set(LOOKS.movements.map(m => m.shape))];
+  $('mvCats').innerHTML = ['All', ...shapes].map(c => `<button class="${(mvCat || 'All') === c ? 'on' : ''}" data-mc="${c}">${c}</button>`).join('');
+  document.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => { mvCat = b.dataset.mc === 'All' ? null : b.dataset.mc; renderMvCats(); });
+  const list = LOOKS.movements.filter(m => !mvCat || m.shape === mvCat);
+  $('mvList').innerHTML = list.map(m => { const [nm, ...rest] = m.name.split(' · ');
+    return `<button data-mv="${m.id}">${nm}<small>${rest.join(' · ')}</small></button>`; }).join('');
+  document.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => api('movement/' + (S && S.movement_lock === b.dataset.mv ? 'auto' : b.dataset.mv)));
+  markLooks();
+}
+function markLooks() {
+  if (!S) return;
+  document.querySelectorAll('[data-pal]').forEach(b => { b.classList.toggle('sel', b.dataset.pal === S.palette_lock); b.classList.toggle('cur', b.dataset.pal === S.palette); });
+  document.querySelectorAll('[data-fx]').forEach(b => { b.classList.toggle('sel', b.dataset.fx === S.effect_lock); b.classList.toggle('cur', b.dataset.fx === S.effect); });
+  document.querySelectorAll('[data-mv]').forEach(b => { b.classList.toggle('sel', b.dataset.mv === S.movement_lock); b.classList.toggle('cur', b.dataset.mv === S.movement); });
+}
+let nowKey = '';
+function renderNow() {
+  const k = [S.palette, S.palette_lock, S.effect_lock, S.movement, S.movement_lock, S.palette_pool, JSON.stringify(S.groups)].join('|');
+  if (k === nowKey) return; nowKey = k;
+  $('nowStrip').innerHTML = S.palette_colors.map(c => `<i style="background:${c}"></i>`).join('');
+  $('nowPal').textContent = S.palette_name;
+  const locks = [S.palette_lock && 'COLORS HELD', S.effect_lock && 'EFFECT HELD', S.movement_lock && 'MOVEMENT HELD'].filter(Boolean);
+  $('nowLock').textContent = locks.length ? '· ' + locks.join(' · ') : '· AUTO';
+  $('nowGroups').innerHTML = S.groups.map(g => `<b>${g.name}</b> (${g.fixtures.length}): ${g.effect}`).join('<br>') +
+    (S.auto_groups ? '<br><i>Groups made automatically. Set your own in Rig Studio.</i>' : '');
+  $('nowMv').innerHTML = S.has_movers ? `<b>Movers:</b> ${S.movement_name}` : '';
+  $('mvTab').style.display = S.has_movers ? '' : 'none';
+  $('unlock').classList.toggle('on', !locks.length && !S.palette_pool);
+  if (S.palette_pool && palCat !== S.palette_pool && LOOKS) { palCat = S.palette_pool; renderPalCats(); renderPalGrid(); }
+  markLooks();
+}
+function paintLamp(i, c, glow) {
+  const el = $('l' + i); if (!el) return;
+  el.style.background = c; el.style.boxShadow = c === '#000000' ? '0 0 0 1px #222 inset' : `0 0 ${glow}px ${c}`;
+}
+(function flicker() {   // strobe preview runs at the real rate, independent of polling
+  const fv = S && S.fx_view;
+  if (fv && fv.strobe && !S.ov.blackout) {
+    const t = performance.now(), beat = S.beat + (t - S._at) / 60000 * (S.bpm || 120);
+    const on = fv.strobe.div ? (beat * fv.strobe.div) % 1 < 0.3 : (t / 1000 * fv.strobe.hz) % 1 < 0.3;
+    fv.strobe.colors.forEach((c, i) => paintLamp(i, on ? c : '#000000', 30));
+  }
+  requestAnimationFrame(flicker);
+})();
+async function poll() {
+  try {
+    const r = await fetch('/state'); S = await r.json();
+    if (!built) build(S);
+    S._at = performance.now();
+    if (!(S.fx_view && S.fx_view.strobe)) S.cells.forEach((c, i) => paintLamp(i, c, S.fx_view && S.fx_view.blinder ? 40 : 22));
+    $('sec').textContent = S.ov.autopilot ? S.section : 'manual';
+    $('bpm').textContent = Math.round(S.bpm) + (S.link ? ' L' : '');
+    $('eff').textContent = (S.effect_name || S.effect).split(' · ')[0];
+    $('beat').textContent = (Math.floor(S.beat) % 4) + 1;
+    $('lvl').style.width = Math.round(S.level * 100) + '%';
+    $('out').textContent = S.output; $('out').className = 'pill' + (S.output === 'DMX disconnected' ? ' bad' : S.output !== 'simulator' ? ' live' : '');
+    document.querySelectorAll('[data-perf]').forEach(b => { const n = b.dataset.perf;
+      b.classList.toggle('on', !!S.ov[n]); b.querySelector('small').textContent = perfLabel(n, S.perf[n]); });
+    $('ap').classList.toggle('on', S.ov.autopilot);
+    document.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('sel', b.dataset.style === S.style));
+    renderNow();
+    // cues + positions
+    const ck = S.scenes.join('|');
+    if (ck !== cueKey) { cueKey = ck;
+      $('cueBox').classList.toggle('hidden', !S.scenes.length);
+      $('cues').innerHTML = S.scenes.map((n, i) => `<button class="cuebtn" data-cue="${n}">${n}<small>Cue ${i + 1}</small></button>`).join('');
+      document.querySelectorAll('[data-cue]').forEach(b => b.onclick = () => api(S.scene === b.dataset.cue ? 'release' : 'cue/' + encodeURIComponent(b.dataset.cue)));
+    }
+    document.querySelectorAll('[data-cue]').forEach(b => b.classList.toggle('on', b.dataset.cue === S.scene));
+    $('nextCue').textContent = S.scenes.length ? '· next: ' + S.scenes[(S.cue_index + 1) % S.scenes.length] : '';
+    const pk = S.positions.join('|');
+    if (pk !== posKey) { posKey = pk;
+      $('posBox').classList.toggle('hidden', !S.positions.length);
+      $('positions').innerHTML = S.positions.map(n => `<button data-pos="${n}">${n}</button>`).join('');
+      document.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => api('position/' + (S.position === b.dataset.pos ? 'release' : encodeURIComponent(b.dataset.pos))));
+    }
+    document.querySelectorAll('[data-pos]').forEach(b => b.classList.toggle('on', b.dataset.pos === S.position));
+    // effects
+    const m = S.sfx.machines;
+    $('sfxBox').classList.toggle('hidden', !m.length);
+    $('fogRow').classList.toggle('hidden', !m.includes('fog'));
+    $('hazeRow').classList.toggle('hidden', !m.includes('haze'));
+    $('bubRow').classList.toggle('hidden', !m.includes('bubbles'));
+    $('sparkRow').classList.toggle('hidden', !m.includes('sparks'));
+    $('autofog').classList.toggle('on', S.sfx.auto_fog);
+    $('bub').classList.toggle('on', S.sfx.bubbles);
+    $('arm').classList.toggle('on', S.sfx.sparks_armed);
+    $('arm').textContent = S.sfx.sparks_armed ? `ARMED ${Math.floor(S.sfx.sparks_armed_left / 60)}:${String(S.sfx.sparks_armed_left % 60).padStart(2, '0')}` : 'ARM SPARKS';
+    ['fire', 'fire3'].forEach(id => { $(id).disabled = !S.sfx.sparks_armed; $(id).classList.toggle('ready', S.sfx.sparks_armed); });
+    if (document.activeElement !== $('haze')) { $('haze').value = Math.round(S.sfx.haze * 100); $('hazeV').textContent = $('haze').value; }
+    if (S.warning) { $('warn').style.display = 'block'; $('warn').textContent = S.warning; }
+    $('hist').innerHTML = S.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>');
+  } catch (e) { $('out').textContent = 'disconnected'; }
+  setTimeout(poll, 70);
+}
+poll();
+</script>
+</body>
+</html>

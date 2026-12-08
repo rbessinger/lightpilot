@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPilot: controller + Rig Studio</title>
+<style>
+  html, body { margin:0; height:100%; background:#0b0b0f; }
+  .wrap { display:grid; grid-template-columns:420px 1fr; height:100%; }
+  iframe { border:0; width:100%; height:100%; display:block; }
+  .left { border-right:1px solid #2a2a36; }
+  @media (max-width: 900px) { .wrap { grid-template-columns:1fr; grid-template-rows:50% 50%; } .left { border-right:0; border-bottom:1px solid #2a2a36; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <iframe class="left" src="/" title="Controller"></iframe>
+  <iframe src="/rig" title="Rig Studio"></iframe>
+</div>
+</body>
+</html>

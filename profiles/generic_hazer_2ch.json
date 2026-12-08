@@ -1,0 +1,2 @@
+{"manufacturer": "Generic", "name": "Hazer", "mode": "2ch (haze, fan)",
+ "channels": [{"role": "haze", "on": 255}, {"role": "fan", "on": 255}]}

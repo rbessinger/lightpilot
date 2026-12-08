@@ -1,0 +1,9 @@
+{
+  "manufacturer": "Venue",
+  "name": "Tetra 12",
+  "mode": "5ch",
+  "channels": [
+    {"role": "red"}, {"role": "green"}, {"role": "blue"}, {"role": "amber"},
+    {"role": "dimmer_strobe", "dim": [0, 127], "strobe": [128, 227], "open": 255}
+  ]
+}
