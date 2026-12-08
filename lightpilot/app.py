@@ -85,6 +85,7 @@ class Show:
         self.analyzer.auto_gain = bool(s.get("auto_gain", True))
         self.engine.predict_drops = bool(s.get("predict_drops", False))
         self.engine.pre_drop = s.get("pre_drop", "none")
+        self.engine.look_hold_beats = int(s.get("look_hold", 0) or 0)
         self.analyzer.gate_db = s["gate_db"]
         self.apply_limits()
         self.engine.ov["mover_range"] = s["mover_range"]
@@ -120,11 +121,17 @@ class Show:
         self.engine.limits.update(strobe=strobe, master_max=min(s["master_max"], v["master_max"] or 1.0))
         self.engine.blocked_sfx = {m for m in ("fog", "haze", "sparks", "bubbles", "co2") if not v[m]}
 
+    BUILTIN_SHOWS = ("tetra12_x4.json", "wedding_demo.json")    # ship with LightPilot (kept in git)
+
+    def shows_folder(self) -> str:
+        return os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+
     def list_shows(self) -> list:
-        folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+        folder = self.shows_folder()
+        hidden = set(self.settings.get("hidden_shows", []) if hasattr(self, "settings") else [])
         out = []
         for fn in sorted(os.listdir(folder)):
-            if not fn.endswith(".json"):
+            if not fn.endswith(".json") or fn in hidden:
                 continue
             full = os.path.join(folder, fn)
             try:
@@ -137,6 +144,130 @@ class Show:
                         "cues": len(d.get("scenes", [])), "modified": os.path.getmtime(full),
                         "current": os.path.abspath(full) == os.path.abspath(self.show_path or "")})
         return out
+
+    def delete_show(self, fn: str):
+        """Delete a show (and the venue saved in it). Never the open one. Your own shows go to
+        shows/.trash so they can be restored; the built-in examples are hidden instead, because
+        updates would bring them back."""
+        fn = os.path.basename(fn or "")
+        folder = self.shows_folder()
+        path = os.path.join(folder, fn)
+        if not fn.endswith(".json") or not os.path.isfile(path):
+            raise ValueError(f"no show called {fn!r}")
+        if os.path.abspath(path) == os.path.abspath(self.show_path or ""):
+            raise ValueError("that show is open: load another show first, then delete this one")
+        if fn in self.BUILTIN_SHOWS:
+            self.settings["hidden_shows"] = sorted(set(self.settings.get("hidden_shows", [])) | {fn})
+        else:
+            trash = os.path.join(folder, ".trash")
+            os.makedirs(trash, exist_ok=True)
+            os.replace(path, os.path.join(trash, f"{fn[:-5]}~{time.strftime('%Y%m%d-%H%M%S')}.json"))
+        if self.settings.get("last_show") == fn:
+            self.settings["last_show"] = os.path.basename(self.show_path or "") or None
+        settings_mod.save(self.settings, self.settings_path)
+
+    def deleted_shows(self) -> list:
+        folder, out = self.shows_folder(), []
+        for fn in self.settings.get("hidden_shows", []):
+            if os.path.isfile(os.path.join(folder, fn)):
+                out.append({"id": fn, "name": fn[:-5].replace("_", " "), "deleted": None})
+        trash = os.path.join(folder, ".trash")
+        if os.path.isdir(trash):
+            for fn in sorted(os.listdir(trash), reverse=True):
+                if fn.endswith(".json") and "~" in fn:
+                    base, stamp = fn[:-5].rsplit("~", 1)
+                    out.append({"id": ".trash/" + fn, "name": base.replace("_", " "), "deleted": stamp})
+        return out
+
+    def restore_show(self, ident: str) -> str:
+        folder = self.shows_folder()
+        ident = str(ident or "")
+        if ident in self.settings.get("hidden_shows", []):
+            self.settings["hidden_shows"] = [x for x in self.settings["hidden_shows"] if x != ident]
+            settings_mod.save(self.settings, self.settings_path)
+            return ident
+        fn = os.path.basename(ident)
+        src = os.path.join(folder, ".trash", fn)
+        if not ident.startswith(".trash/") or "~" not in fn or not os.path.isfile(src):
+            raise ValueError("that deleted show isn't there any more")
+        base = fn[:-5].rsplit("~", 1)[0]
+        dest, k = os.path.join(folder, base + ".json"), 2
+        while os.path.exists(dest):
+            dest, k = os.path.join(folder, f"{base}_{k}.json"), k + 1
+        os.replace(src, dest)
+        return os.path.basename(dest)
+
+    def edit_list(self, d: dict) -> dict:
+        """Rename, reorder, recolour, duplicate, delete or re-time cues and positions."""
+        kind = d.get("kind", "cue")
+        e = self.engine
+        items = e.scenes if kind == "cue" else e.positions
+        op, name = d.get("op"), str(d.get("name") or "")
+        idx = next((i for i, x in enumerate(items) if x["name"] == name), None)
+        if idx is None:
+            raise ValueError(f"no {kind} named {name!r}")
+        item = items[idx]
+        names = {x["name"] for x in items}
+
+        def free(base):
+            n, k = base, 2
+            while n in names:
+                n, k = f"{base} {k}", k + 1
+            return n
+        if op == "rename":
+            new = str(d.get("to") or "").strip()[:60]
+            if not new:
+                raise ValueError("give it a name")
+            if new != name and new in names:
+                raise ValueError(f"there's already a {kind} called {new!r}")
+            item["name"] = new
+            if kind == "cue" and e.ov["scene"] == name:
+                e.ov["scene"] = new
+            if kind == "position" and e.ov["position"] == name:
+                e.ov["position"] = new
+        elif op == "move":
+            to = max(0, min(len(items) - 1, int(d.get("to", idx))))
+            items.insert(to, items.pop(idx))
+        elif op == "duplicate":
+            items.insert(idx + 1, {**copy.deepcopy(item), "name": free(name + " copy")})
+        elif op == "delete":
+            items.pop(idx)
+            if kind == "cue" and e.ov["scene"] == name:
+                e.ov["scene"] = None
+            if kind == "position" and e.ov["position"] == name:
+                e.ov["position"] = None
+        elif op == "set":
+            if "color" in d:
+                c = str(d["color"] or "")
+                if re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+                    item["color"] = c.lower()
+                else:
+                    item.pop("color", None)
+            if kind == "cue" and "fade" in d:
+                item["fade"] = max(0.0, min(30.0, float(d["fade"])))
+            for k in ("note", "song"):
+                if kind == "cue" and k in d:
+                    v = str(d[k] or "").strip()[:300]
+                    if v:
+                        item[k] = v
+                    else:
+                        item.pop(k, None)
+        elif op == "load":
+            # into the programmer, to change in Rig Studio and record again under the same name
+            prog = {}
+            for f, o in (item.get("looks") or {}).items():
+                prog[f] = {"color": o.get("color", "#ffffff"), "intensity": o.get("intensity", 1.0)}
+            for f, o in (item.get("positions") or item.get("pan_tilt") or {}).items():
+                prog.setdefault(f, {}).update(pan=o["pan"], tilt=o["tilt"])
+            e.programmer = prog
+        else:
+            raise ValueError(f"unknown op {op!r}")
+        if kind == "cue":
+            e.cue_index = min(e.cue_index, len(items) - 1)
+        self.doc["scenes" if kind == "cue" else "positions"] = items
+        if self.show_path:
+            self.save()
+        return {"ok": True, "items": items}
 
     def load_show(self, fn: str):
         """Switch to another show file live (rig, cues, positions, button and SFX settings, venue rules)."""
@@ -467,6 +598,8 @@ class Show:
             "run": [{"name": x["name"], "note": x.get("note", ""), "song": x.get("song", "")} for x in e.scenes],
             "identify": e.ov.get("identify"), "programmer": e.programmer,
             "positions": [x["name"] for x in e.positions], "position": e.ov.get("position"),
+            "cue_meta": [{"color": x.get("color"), "fade": x.get("fade", 0)} for x in e.scenes],
+            "pos_meta": [{"color": x.get("color")} for x in e.positions],
             "cue_index": e.cue_index, "sfx": e.sfx_status(), "warning": e.warning,
             "cells": cells, "section": e.section, "drop_eta": None if e.drop_eta is None else round(e.drop_eta, 2), "effect": e.effect, "palette": e.palette,
             "palette_lock": e.palette_lock, "effect_lock": e.effect_lock, "style": e.style,
@@ -798,7 +931,7 @@ def serve(show: Show, port: int):
             elif path == "/api/midi":
                 self._json(show.midi.status())
             elif path == "/api/shows":
-                self._json({"shows": show.list_shows(), "venue": show.venue(),
+                self._json({"shows": show.list_shows(), "venue": show.venue(), "deleted": show.deleted_shows(),
                             "current": os.path.basename(show.show_path or "")})
             elif path == "/api/update":
                 self._json(updater.check() if "check" in self.path else updater.status())
@@ -959,6 +1092,14 @@ def serve(show: Show, port: int):
                 if path == "/api/shows/new":
                     fn = show.new_show(d.get("name", ""), d.get("start", "empty"), d.get("venue"))
                     return self._json({"ok": True, "file": fn, "shows": show.list_shows(), "venue": show.venue()})
+                if path == "/api/shows/delete":
+                    show.delete_show(d.get("file", ""))
+                    return self._json({"ok": True, "shows": show.list_shows(), "deleted": show.deleted_shows()})
+                if path == "/api/shows/restore":
+                    fn = show.restore_show(d.get("id", ""))
+                    return self._json({"ok": True, "file": fn, "shows": show.list_shows(), "deleted": show.deleted_shows()})
+                if path == "/api/list":
+                    return self._json(show.edit_list(d))
                 if path == "/api/shows/saveas":
                     fn = show.save_show_as(d.get("name", ""))
                     return self._json({"ok": True, "file": fn, "shows": show.list_shows()})

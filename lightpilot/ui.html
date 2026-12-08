@@ -144,10 +144,36 @@
   .pick { position:relative; border-radius:12px; border:2px solid var(--line); margin:0 !important; min-height:38px; }
   .pick.on { border-color:#fff; }
   .pick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+  /* collapsible panels */
+  h2.coll { cursor:pointer; user-select:none; -webkit-user-select:none; }
+  h2.coll .caret { display:inline-block; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--dim); margin-right:8px; vertical-align:2px; transition:transform .15s; }
+  h2.coll.shut .caret { transform:rotate(-90deg); }
+  h2.coll.shut { margin-bottom:4px; }
+  .cbody.shut { display:none; }
+  h2 .cnt { text-transform:none; letter-spacing:0; font-weight:500; margin-left:6px; }
+  .empty { font-size:13px; color:var(--dim); background:var(--card); border:1px dashed var(--line); border-radius:12px; padding:12px; line-height:1.5; }
+  .empty a { color:var(--text); }
+  /* cue and position editor */
+  h2.coll.hrow { justify-content:flex-start; }
+  h2.coll.hrow > :last-child { margin-left:auto; }
+  h2.coll .caret { flex:none; }
+  .erow { display:grid; grid-template-columns:34px 1fr; gap:6px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:6px; margin-top:6px; }
+  .erow input[type=text] { width:100%; background:#0f0f14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:14px; min-width:0; }
+  .erow .ebtns { grid-column:1 / -1; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-start; }
+  .erow .ebtns button, .erow .ebtns label { padding:7px 9px; font-size:12px; border-radius:8px; }
+  .erow .ebtns label { display:flex; align-items:center; gap:4px; color:var(--dim); border:1px solid var(--line); }
+  .erow .ebtns input[type=number] { width:48px; background:#0f0f14; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px; font-size:12px; }
+  .erow .swatch { position:relative; width:34px; height:34px; border-radius:8px; border:1px solid var(--line); overflow:hidden; }
+  .erow .swatch input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+  .erow .danger { color:#ff6a6a; }
+  .erow .danger.sure { background:#c81e1e; color:#fff; border-color:#ff4040; }
+  .cuebtn, #positions button { border-left-width:5px; }
+  .emsg { font-size:12px; color:var(--dim); margin-top:8px; line-height:1.45; }
+  .panels-t { cursor:pointer; }
 </style>
 </head>
 <body>
-<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><span id="lpnav"></span><a href="/settings">&#9881;</a><span id="out" class="pill">…</span></div></div>
+<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><a class="panels-t" id="pAll" title="Fold away every panel except the live view and performance buttons, or open them all">Fold panels</a><span id="lpnav"></span><a href="/settings">&#9881;</a><span id="out" class="pill">…</span></div></div>
 <div class="warn" id="warn"></div>
 <div class="venue hidden" id="venue"></div>
 <div class="cols">
@@ -162,7 +188,7 @@
 <div class="meter"><i id="lvl"></i></div>
 <div class="np hidden" id="np"><span>&#9835;</span><div><b id="npT"></b><small id="npS"></small></div></div>
 
-<h2 class="hrow">Performance <button class="gear" id="perfGear">&#9881; Button settings</button></h2>
+<h2 class="hrow" data-key="perf">Performance <button class="gear" id="perfGear">&#9881; Button settings</button></h2>
 <div class="grid">
   <button class="hold perf" data-perf="blinder">BLINDER<small></small></button>
   <button class="hold perf" data-perf="strobe">STROBE<small></small></button>
@@ -176,9 +202,11 @@
 
 </section>
 <section class="col s-cues">
-<div id="cueBox" class="hidden">
-<h2 class="hrow"><span>Cues <span id="nextCue" style="text-transform:none;letter-spacing:0"></span></span><a class="gear" href="/show" style="text-decoration:none">Run of show</a></h2>
-<div class="grid">
+<div id="cueBox">
+<h2 class="hrow" data-key="cues"><span>Cues<span class="cnt" id="cueCnt"></span> <span id="nextCue" style="text-transform:none;letter-spacing:0"></span></span><span class="row" style="gap:6px"><button class="gear" id="cueEdit">Edit</button><a class="gear" href="/show" style="text-decoration:none">Run of show</a></span></h2>
+<div class="empty hidden" id="cueEmpty">No cues yet. Set fixtures in <a href="/rig">Rig Studio</a> (Program tab) and record a cue: first dance, grand entrance, a song's big moment. They show up here as buttons.</div>
+<div id="cueEditor" class="hidden"></div>
+<div class="grid" id="cueGo">
   <button class="go" onclick="api('go')">GO</button>
   <button onclick="api('back')">BACK</button>
   <button onclick="api('release')">RELEASE</button>
@@ -186,15 +214,17 @@
 <div class="grid" id="cues" style="grid-template-columns:1fr 1fr;margin-top:8px"></div>
 </div>
 
-<div id="posBox" class="hidden">
-<h2>Positions</h2>
+<div id="posBox">
+<h2 class="hrow" data-key="positions"><span>Positions<span class="cnt" id="posCnt"></span></span><button class="gear" id="posEdit">Edit</button></h2>
+<div class="empty hidden" id="posEmpty">No positions yet. Aim the moving heads in <a href="/rig">Rig Studio</a> (Program tab) and save a position: the dance floor, the couple, the DJ booth.</div>
+<div id="posEditor" class="hidden"></div>
 <div class="grid" id="positions"></div>
 </div>
 
 </section>
 <section class="col s-sfx">
 <div id="sfxBox" class="hidden">
-<h2 class="hrow">SFX <button class="gear" id="sfxGear">&#9881; Machine settings</button></h2>
+<h2 class="hrow" data-key="sfx">SFX <button class="gear" id="sfxGear">&#9881; Machine settings</button></h2>
 <div id="fogRow">
   <div class="grid">
     <button class="hold" data-hold="fog">FOG (hold)</button>
@@ -243,19 +273,19 @@
 
 </section>
 <section class="col s-vibe">
-<h2>Autopilot</h2>
+<h2 data-key="autopilot">Autopilot</h2>
 <div class="grid">
   <button id="ap" data-toggle="autopilot">AUTO</button>
   <button onclick="cmd('next')">NEXT LOOK</button>
   <button id="unlock" onclick="unlockAll()">ALL AUTO</button>
 </div>
 
-<h2>Vibe</h2>
+<h2 data-key="vibe">Vibe</h2>
 <div class="grid3v" id="styles"></div>
 
 </section>
 <section class="col s-looks">
-<h2>Look library</h2>
+<h2 data-key="looks" data-shut="1">Look library</h2>
 <div class="nowcard">
   <div class="strip" id="nowStrip"></div>
   <div class="nowtxt"><b id="nowPal">–</b> <span id="nowLock"></span></div>
@@ -289,10 +319,10 @@
 
 </section>
 <section class="col s-manual">
-<h2>Master</h2>
+<h2 data-key="master">Master</h2>
 <input type="range" id="master" min="0" max="100" value="100">
 
-<h2 class="hrow">Manual color <button class="gear" id="manBack">Back to autopilot</button></h2>
+<h2 class="hrow" data-key="manual" data-shut="1">Manual color <button class="gear" id="manBack">Back to autopilot</button></h2>
 <div class="chips" id="manGroups"></div>
 <div class="mangrid" id="manual"></div>
 <div class="huebar" id="hue" title="Tap or drag for any color"><i id="hueDot"></i></div>
@@ -573,21 +603,7 @@ async function poll() {
       $('npS').textContent = [n.genre, n.bpm ? n.bpm + ' BPM' : '', n.key, n.deck ? 'deck ' + n.deck : ''].filter(Boolean).join(' · '); }
     renderNow();
     // cues + positions
-    const ck = S.scenes.join('|');
-    if (ck !== cueKey) { cueKey = ck;
-      $('cueBox').classList.toggle('hidden', !S.scenes.length);
-      $('cues').innerHTML = S.scenes.map((n, i) => `<button class="cuebtn" data-cue="${n}">${n}<small>Cue ${i + 1}</small></button>`).join('');
-      document.querySelectorAll('[data-cue]').forEach(b => b.onclick = () => api(S.scene === b.dataset.cue ? 'release' : 'cue/' + encodeURIComponent(b.dataset.cue)));
-    }
-    document.querySelectorAll('[data-cue]').forEach(b => b.classList.toggle('on', b.dataset.cue === S.scene));
-    $('nextCue').textContent = S.scenes.length ? '· next: ' + S.scenes[(S.cue_index + 1) % S.scenes.length] : '';
-    const pk = S.positions.join('|');
-    if (pk !== posKey) { posKey = pk;
-      $('posBox').classList.toggle('hidden', !S.positions.length);
-      $('positions').innerHTML = S.positions.map(n => `<button data-pos="${n}">${n}</button>`).join('');
-      document.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => api('position/' + (S.position === b.dataset.pos ? 'release' : encodeURIComponent(b.dataset.pos))));
-    }
-    document.querySelectorAll('[data-pos]').forEach(b => b.classList.toggle('on', b.dataset.pos === S.position));
+    renderLists();
     // effects
     const m = S.sfx.machines;
     $('sfxBox').classList.toggle('hidden', !m.length);
@@ -626,6 +642,127 @@ async function poll() {
   } catch (e) { $('out').textContent = 'disconnected'; }
   setTimeout(poll, document.hidden ? 1000 : 100);
 }
+// ---- collapsible panels (remembered on this device)
+const PANELS = {};
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+function setColl(key, shut, save = true) {
+  const p = PANELS[key]; if (!p) return;
+  p.h.classList.toggle('shut', shut); p.body.classList.toggle('shut', shut);
+  if (save) lsSet('lp.panel.' + key, shut ? '1' : '0');
+}
+function autoColl(key, shut) {          // a default that only applies until you open or close it yourself
+  if (lsGet('lp.panel.' + key) == null) setColl(key, shut, false);
+}
+function makeCollapsible() {
+  document.querySelectorAll('.cols h2[data-key]').forEach(h => {
+    const key = h.dataset.key, body = document.createElement('div');
+    body.className = 'cbody';
+    let n = h.nextSibling;
+    while (n && !(n.nodeType === 1 && n.tagName === 'H2')) { const nx = n.nextSibling; body.appendChild(n); n = nx; }
+    h.after(body);
+    const car = document.createElement('i'); car.className = 'caret'; h.prepend(car);
+    h.classList.add('coll');
+    h.onclick = ev => { if (ev.target.closest('button,a,input,select,label')) return; setColl(key, !body.classList.contains('shut')); };
+    PANELS[key] = { h, body };
+    const saved = lsGet('lp.panel.' + key);
+    setColl(key, saved == null ? h.dataset.shut === '1' : saved === '1', false);
+  });
+}
+makeCollapsible();
+const LIVE_PANELS = ['perf', 'cues'];
+$('pAll').onclick = () => {
+  const keys = Object.keys(PANELS).filter(k => !LIVE_PANELS.includes(k));
+  const anyOpen = keys.some(k => !PANELS[k].body.classList.contains('shut'));
+  keys.forEach(k => setColl(k, anyOpen));
+  $('pAll').textContent = anyOpen ? 'Open panels' : 'Fold panels';
+};
+
+// ---- cues and positions: play, and edit (rename, color, fade, order, copy, delete)
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let editing = { cue: false, position: false }, listKey = '';
+async function listOp(kind, op, name, extra = {}) {
+  const r = await fetch('/api/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, op, name, ...extra }) });
+  const j = await r.json();
+  if (!r.ok || j.error) { alert(j.error || 'That did not work'); return false; }
+  listKey = ''; return true;
+}
+function editorRows(kind, names, meta) {
+  if (!names.length) return '<p class="emsg">Nothing to edit yet.</p>';
+  return names.map((n, i) => {
+    const m = meta[i] || {};
+    return `<div class="erow" data-i="${i}">
+      <label class="swatch" title="Button color" style="background:${esc(m.color || '#2a2a35')}"><input type="color" data-a="color" value="${esc(m.color || '#2a2a35')}"></label>
+      <input type="text" data-a="name" value="${esc(n)}" maxlength="60" aria-label="Name">
+      <div class="ebtns">
+        ${kind === 'cue' ? `<label title="Fade time in seconds">fade <input type="number" data-a="fade" min="0" max="30" step="0.5" value="${m.fade || 0}"></label>` : ''}
+        <button data-a="up" ${i === 0 ? 'disabled' : ''} title="Move up">&uarr;</button>
+        <button data-a="down" ${i === names.length - 1 ? 'disabled' : ''} title="Move down">&darr;</button>
+        <button data-a="dup" title="Duplicate">Copy</button>
+        <button data-a="load" title="Load into the programmer to change in Rig Studio">Change</button>
+        ${m.color ? '<button data-a="nocolor" title="Back to the plain button">No color</button>' : ''}
+        <button data-a="del" class="danger">Delete</button>
+      </div></div>`;
+  }).join('') + `<p class="emsg">Changes save straight to this show. <b>Change</b> loads the ${kind === 'cue' ? "cue's colors and positions" : "position"} into Rig Studio's programmer: adjust it there and record it again under the same name.</p>`;
+}
+function wireEditor(kind, box, names) {
+  box.querySelectorAll('.erow').forEach(row => {
+    const i = +row.dataset.i, name = names[i];
+    const nm = row.querySelector('[data-a=name]');
+    const commitName = () => { const v = nm.value.trim(); if (v && v !== name) listOp(kind, 'rename', name, { to: v }); else nm.value = name; };
+    nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); if (e.key === 'Escape') { nm.value = name; nm.blur(); } };
+    nm.onblur = commitName;
+    row.querySelector('[data-a=color]').onchange = e => listOp(kind, 'set', name, { color: e.target.value });
+    const fade = row.querySelector('[data-a=fade]');
+    if (fade) fade.onchange = e => listOp(kind, 'set', name, { fade: +e.target.value || 0 });
+    row.querySelector('[data-a=up]').onclick = () => listOp(kind, 'move', name, { to: i - 1 });
+    row.querySelector('[data-a=down]').onclick = () => listOp(kind, 'move', name, { to: i + 1 });
+    row.querySelector('[data-a=dup]').onclick = () => listOp(kind, 'duplicate', name);
+    row.querySelector('[data-a=load]').onclick = async () => { if (await listOp(kind, 'load', name)) row.querySelector('[data-a=load]').textContent = 'Loaded'; };
+    const nc = row.querySelector('[data-a=nocolor]');
+    if (nc) nc.onclick = () => listOp(kind, 'set', name, { color: '' });
+    const del = row.querySelector('[data-a=del]');
+    del.onclick = () => {
+      if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Sure?'; setTimeout(() => { del.classList.remove('sure'); del.textContent = 'Delete'; }, 3000); return; }
+      listOp(kind, 'delete', name);
+    };
+  });
+}
+function tint(c) { return c ? `border-left-color:${esc(c)};` : ''; }
+function renderLists() {
+  const cm = S.cue_meta || [], pm = S.pos_meta || [];
+  const key = JSON.stringify([S.scenes, cm, S.positions, pm, editing]);
+  const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.erow');
+  if (key !== listKey && !typing) {
+    listKey = key;
+    const nc = S.scenes.length, np = S.positions.length;
+    $('cueCnt').textContent = nc ? `(${nc})` : '';
+    $('posCnt').textContent = np ? `(${np})` : '';
+    $('cueEmpty').classList.toggle('hidden', !!nc);
+    $('posEmpty').classList.toggle('hidden', !!np);
+    $('cueGo').classList.toggle('hidden', !nc);
+    $('cueEdit').classList.toggle('hidden', !nc); $('posEdit').classList.toggle('hidden', !np);
+    if (!nc) editing.cue = false;
+    if (!np) editing.position = false;
+    $('cueEdit').textContent = editing.cue ? 'Done' : 'Edit'; $('cueEdit').classList.toggle('on', editing.cue);
+    $('posEdit').textContent = editing.position ? 'Done' : 'Edit'; $('posEdit').classList.toggle('on', editing.position);
+    autoColl('cues', !nc); autoColl('positions', !np);
+    $('cues').innerHTML = S.scenes.map((n, i) => `<button class="cuebtn" data-cue="${esc(n)}" style="${tint(cm[i] && cm[i].color)}">${esc(n)}<small>Cue ${i + 1}${cm[i] && cm[i].fade ? ' · ' + cm[i].fade + ' s fade' : ''}</small></button>`).join('');
+    document.querySelectorAll('[data-cue]').forEach(b => b.onclick = () => api(S.scene === b.dataset.cue ? 'release' : 'cue/' + encodeURIComponent(b.dataset.cue)));
+    $('positions').innerHTML = S.positions.map((n, i) => `<button data-pos="${esc(n)}" style="${tint(pm[i] && pm[i].color)}">${esc(n)}</button>`).join('');
+    document.querySelectorAll('[data-pos]').forEach(b => b.onclick = () => api('position/' + (S.position === b.dataset.pos ? 'release' : encodeURIComponent(b.dataset.pos))));
+    $('cueEditor').classList.toggle('hidden', !editing.cue); $('cues').classList.toggle('hidden', editing.cue);
+    $('posEditor').classList.toggle('hidden', !editing.position); $('positions').classList.toggle('hidden', editing.position);
+    if (editing.cue) { $('cueEditor').innerHTML = editorRows('cue', S.scenes, cm); wireEditor('cue', $('cueEditor'), S.scenes); }
+    if (editing.position) { $('posEditor').innerHTML = editorRows('position', S.positions, pm); wireEditor('position', $('posEditor'), S.positions); }
+  }
+  document.querySelectorAll('[data-cue]').forEach(b => b.classList.toggle('on', b.dataset.cue === S.scene));
+  document.querySelectorAll('[data-pos]').forEach(b => b.classList.toggle('on', b.dataset.pos === S.position));
+  $('nextCue').textContent = S.scenes.length ? '· next: ' + S.scenes[(S.cue_index + 1) % S.scenes.length] : '';
+}
+$('cueEdit').onclick = () => { editing.cue = !editing.cue; listKey = ''; setColl('cues', false); };
+$('posEdit').onclick = () => { editing.position = !editing.position; listKey = ''; setColl('positions', false); };
+
 poll();
 </script>
 </body>

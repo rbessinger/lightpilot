@@ -74,6 +74,13 @@ STYLE_LABELS = {"intro": "Intro", "opener": "Opener", "club": "Club", "rave": "R
 STYLE_ALIASES = {"chill": "intro", "wedding": "opener", "party": "club", "sicko_mode": "sicko", "sickomode": "sicko"}
 GENTLE_STYLES = ("intro", "opener")
 
+# How long a look holds before the autopilot changes one layer of it, in beats. An LD holds a look
+# for a phrase (4 to 8 bars) and changes one thing at a time; the big changes are saved for the
+# moments the music earns them (a drop, a new song, a breakdown).
+LOOK_HOLD = {"intro": 32, "opener": 32, "club": 16, "rave": 16, "sicko": 8}
+# the order layers change in during a groove: colour changes least often
+LAYERS = ("effect", "movement", "beam", "effect", "movement", "palette")
+
 
 def norm_style(v, default="club"):
     v = str(v or "").strip().lower().replace(" ", "_")
@@ -191,6 +198,13 @@ class Engine:
         self.history = []            # recent section changes for the UI
         # drop prediction on the phrase grid (off by default; see _predict)
         self.predict_drops = False
+        self.look_hold_beats = 0      # 0 = by vibe (LOOK_HOLD); otherwise beats between look changes
+        self.last_look_change = 0.0
+        self.color_phrase = 0
+        self._last_phrase = None
+        self._layer_i = 0
+        self.drop_count = 0           # drops in the last 15 minutes: the big tricks build up over a set
+        self.last_drop_t = -9999.0
         self.pre_drop = "none"        # none / blackout / lift, in the last half beat before a predicted drop
         self.phrase_anchor = None     # beat where the current breakdown (or kick run) started
         self.kick_run_start = None
@@ -259,11 +273,28 @@ class Engine:
                 if self.sfx["auto_fog"] and now - self.sfx["last_auto_fog"] > self.sfx_cfg["auto_fog_gap"]:
                     self.sfx["fog_until"] = max(self.sfx["fog_until"], now + self.sfx_cfg["auto_fog_secs"])
                     self.sfx["last_auto_fog"] = now
+                # the drop is the moment the whole look is allowed to change at once
+                self.drop_count = self.drop_count + 1 if a["t"] - self.last_drop_t < 900 else 1
+                self.last_drop_t = a["t"]
                 self._new_palette(a, force=True)
-            if name == "ambient" or (name == "groove" and self.history[-2:-1] and self.history[-2][1] in ("silence", "ambient")):
-                self._new_palette(a, force=True)
-            if name in ("ambient", "breakdown", "groove", "drop", "build"):
                 self._new_effect(a, force=True)
+            prev = self.history[-2][1] if len(self.history) > 1 else "silence"
+            since_change = a["beat"] - self.last_look_change
+            if name == "ambient" or (name == "groove" and prev in ("silence", "ambient")):
+                # a new song: new colours and a new look
+                self._new_palette(a, force=True)
+                self._new_effect(a, force=True)
+            elif name == "breakdown":
+                # calm patterns and soft beams, and keep the colours unless they've been up a while
+                if a["beat"] - self.last_palette_change >= 32:
+                    self._new_palette(a, force=True)
+                self._new_effect(a, force=True, parts=("effect", "beam"))
+            elif name == "build":
+                self._new_effect(a, force=True, parts=("beam",))
+            elif name == "groove":
+                # out of a drop or a breakdown: same colours, a calmer pattern (a breather)
+                if since_change >= 8:
+                    self._new_effect(a, force=True, parts=("effect", "movement"))
             if name == "build":
                 self.build_start_level = a["e_short"]
 
@@ -305,6 +336,39 @@ class Engine:
             return self._set_section("breakdown", a)
         if s == "silence":
             return self._set_section("ambient", a)
+
+    # ---------------------------------------------------------------- look director
+    def look_hold(self):
+        """Beats a look holds before one layer of it changes."""
+        h = self.look_hold_beats or LOOK_HOLD.get(self.style, 16)
+        if self.section in ("ambient", "breakdown"):
+            h *= 2                       # quiet parts change even less
+        return h
+
+    def _direct(self, a):
+        """Change one layer of the look on a phrase boundary once it has held long enough, the way
+        an LD busks: colour for the section, a new pattern or position every few phrases, and
+        never everything at once outside a drop or a new song."""
+        beat = a["beat"]
+        hold = self.look_hold()
+        step = min(16, hold)                                  # 4-bar lines (2-bar for the fastest vibe)
+        phrase = int((beat - self.section_beat) // step)     # counted from where the section started
+        if phrase == self._last_phrase:
+            return
+        self._last_phrase = phrase
+        if beat - self.last_look_change < hold - 0.5:
+            return
+        layer = LAYERS[self._layer_i % len(LAYERS)]
+        self._layer_i += 1
+        if layer == "palette":
+            if beat - self.last_palette_change >= 2 * hold:
+                self._new_palette(a)
+            else:
+                self._new_effect(a, parts=("effect",))
+        elif self.section in ("ambient", "breakdown") and layer in ("movement", "beam"):
+            self._new_effect(a, parts=("effect",))
+        else:
+            self._new_effect(a, parts=(layer,))
 
     # ---------------------------------------------------------------- drop prediction
     PHRASE = 16          # beats in 4 bars: builds and breakdowns come in multiples of this
@@ -394,6 +458,8 @@ class Engine:
             return
         self.palette = lib.pick_palette(self.rng, self.style, self.section, avoid=self.palette, pool=self.palette_pool)
         self.last_palette_change = int(a["beat"])
+        self.last_look_change = a["beat"]
+        self.color_phrase = 0
         self._new_harmony()
 
     def _new_harmony(self):
@@ -434,10 +500,23 @@ class Engine:
             out = [c if not is_whiteish(c) else coloured[i % len(coloured)] for i, c in enumerate(out)]
         return out
 
-    def _new_effect(self, a, force=False):
-        """Pick an effect per group (contrasting patterns) and a movement for the moving heads."""
+    def _new_effect(self, a, force=False, parts=("effect", "movement", "beam")):
+        """Pick an effect per group (contrasting patterns), a beam look and a movement for the
+        moving heads. `parts` limits which layers change."""
         sec = self.section if self.section in lib.SECTION_ENERGY["club"] else "groove"
         st = self.style_now()
+        beat = a.get("beat", 0.0) if isinstance(a, dict) else 0.0
+        self.last_look_change = beat
+        if "beam" in parts:
+            self._new_beam_look(sec, beat)
+        if "movement" in parts:
+            if self.movement_lock:
+                self.movement = self.movement_lock
+            else:
+                self.movement = lib.pick_movement(self.rng, self.section, avoid=self.movement)
+        if "effect" not in parts:
+            return
+        self.color_phrase = getattr(self, "color_phrase", 0) + 1     # rotate colours within the palette
         used = []
         for g, grp in enumerate(self.groups):
             if self.effect_lock:
@@ -449,12 +528,7 @@ class Engine:
             used.append(lib.EFFECTS[eid]["pattern"])
         if self.group_fx:
             self.effect = self.group_fx[0]
-        self._new_beam_look(sec, a.get("beat", 0.0) if isinstance(a, dict) else 0.0)
-        if self.movement_lock:
-            self.movement = self.movement_lock
-        else:
-            self.movement = lib.pick_movement(self.rng, self.section, avoid=self.movement)
-        self.last_effect_change = int(a["beat"])
+        self.last_effect_change = int(beat)
 
     def _new_beam_look(self, sec, beat=0.0):
         """Washes stay wide and open in calm parts; spots throw gobos in the groove; drops go tight,
@@ -470,8 +544,10 @@ class Engine:
         elif sec == "build":
             look.update(zoom=0.2, gobo=-1, prism=False, focus="sharp")       # tightens as the build goes on
         elif sec == "drop":
+            # save the tricks: the first drop of a set is a clean slam, later ones add the prism
+            level = getattr(self, "drop_count", 1)
             look.update(zoom=0.6 if gentle else 1.0, gobo=r.randint(0, 7) if r.random() < 0.6 else -1,
-                        prism=(not gentle) and r.random() < 0.5)
+                        prism=(not gentle) and level >= 2 and r.random() < (0.4 if level == 2 else 0.7))
             if look["gobo"] >= 0:
                 look["spin"] = r.choice((-1, 1)) * (0.3 if gentle else r.uniform(0.5, 1.0))
                 look["shake"] = wild and r.random() < 0.4
@@ -479,11 +555,11 @@ class Engine:
                 look["prism_spin"] = r.choice((-1, 1)) * r.uniform(0.3, 0.8)
         else:   # groove
             look.update(zoom=r.uniform(0.25, 0.55), gobo=r.randint(0, 7) if r.random() < 0.6 else -1,
-                        prism=(not gentle) and r.random() < 0.15, breathe=r.random() < 0.6,
+                        prism=False, breathe=r.random() < 0.6,
                         focus=r.choice(("sharp", "sharp", "breathe")))
             if look["gobo"] >= 0:
                 look["spin"] = r.choice((-1, 1)) * r.uniform(0.15, 0.5 if gentle else 0.7)
-                look["shake"] = (not gentle) and r.random() < 0.15
+                look["shake"] = False         # shake is a drop trick
             if look["prism"]:
                 look["prism_spin"] = r.choice((-1, 1)) * r.uniform(0.2, 0.5)
         self.beam_look = look
@@ -502,11 +578,8 @@ class Engine:
             else:
                 self._decide(a)
         beat = a["beat"]
-        if self.ov["autopilot"] and self.section in ("groove",):
-            if int(beat) - self.last_effect_change >= 16:
-                self._new_effect(a)
-            if int(beat) - self.last_palette_change >= 32:
-                self._new_palette(a)
+        if self.ov["autopilot"] and self.section in ("groove", "drop", "breakdown", "ambient"):
+            self._direct(a)
         pal = PALETTES[self.palette_lock or self.palette]
         looks = [CellLook() for _ in range(self.n)]
         sp = st["speed"]
@@ -585,8 +658,8 @@ class Engine:
                 L.gobo_spin, L.gobo_shake, L.prism_spin = bl.get("spin", 0.0), bl.get("shake", False), bl.get("prism_spin", 0.0)
                 fm = bl.get("focus", "sharp")
                 L.focus = 0.15 if fm == "soft" else (0.55 + 0.4 * math.sin(2 * math.pi * beat / 16) if fm == "breathe" else 0.85)
-                # a fresh gobo every 16 beats in the groove keeps it from going stale
-                if sec == "groove" and bl["gobo"] >= 0 and beat - bl.get("since", 0.0) > 16:
+                # a fresh gobo every 8 bars in the groove keeps it from going stale
+                if sec == "groove" and bl["gobo"] >= 0 and beat - bl.get("since", 0.0) > 32:
                     bl["gobo"], bl["since"] = (bl["gobo"] + 1 + self.rng.randint(0, 3)) % 8, beat
             # autopilot moves inside the fixture's position limits (cues/positions are clamped at output)
             L.pan = f.pan_min + L.pan * (f.pan_max - f.pan_min)
@@ -796,7 +869,7 @@ class Engine:
             n = len(cells)
             for k, idx in enumerate(cells):
                 x = k / (n - 1) if n > 1 else 0.5
-                inten, ck, white = lib.effect_cell(eff, k, x, n, beat * sp, a["t"])
+                inten, ck, white = lib.effect_cell(eff, k, x, n, beat * sp, a["t"], phrase=self.color_phrase)
                 L = looks[idx]
                 col = self._palette_at(pal, ((ck + g * shift) % len(pal)) / len(pal))
                 if white:

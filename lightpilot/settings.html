@@ -24,6 +24,9 @@
   input[type=range] { width:100%; accent-color:var(--accent); height:32px; }
   .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; }
   .seg.s4 { grid-template-columns:repeat(4,1fr); }
+  #hold { grid-template-columns:repeat(5,1fr); }
+  button.danger { color:#ff6a6a; }
+  button.danger.sure { background:#c81e1e; color:#fff; border-color:#ff4040; }
   .seg.s5 { grid-template-columns:repeat(5,1fr); }
   .seg.s5 button { font-size:12px; padding-left:2px; padding-right:2px; }
   button { background:#1f1f29; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 8px; font-size:14px; font-weight:600; cursor:pointer; }
@@ -62,7 +65,9 @@
     <label>Open show <span id="curShow"></span></label>
     <select id="showSel"></select>
     <p class="help">Each show holds a whole setup: the rig, cues and positions, button and SFX settings, and the venue's rules below. Save one per venue or per kind of event, and load it in one tap. The last one you load opens next time.</p>
-    <div class="row"><button id="loadShow">Load</button><button id="newShowBtn">+ New show</button><button id="newVenueBtn">+ New venue</button></div>
+    <div class="row"><button id="loadShow">Load</button><button id="newShowBtn">+ New show</button><button id="newVenueBtn">+ New venue</button><button id="delShow" class="danger">Delete</button></div>
+    <p class="help hidden" id="delMsg"></p>
+    <details id="trashBox" class="hidden" style="margin-top:8px"><summary style="cursor:pointer;color:var(--dim);font-size:13px">Deleted shows (<span id="trashN">0</span>)</summary><div id="trashList" style="margin-top:6px"></div></details>
     <div id="newBox" class="hidden" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px">
       <label id="newTitle">New show</label>
       <input id="newName" placeholder="Name, e.g. Smith wedding" style="width:100%;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;margin-top:6px">
@@ -143,6 +148,11 @@
 
 <h2>Lighting and safety</h2>
 <div class="card">
+  <div class="field">
+    <label>How long a look holds</label>
+    <div class="seg s4" id="hold"></div>
+    <p class="help">Like a lighting designer busking a show: autopilot holds a look for a whole musical phrase, then changes one thing (the pattern, the movement, the beam, or less often the colors), and only changes everything at once on a drop or a new song. <b>By vibe</b> holds 32 beats for Intro and Opener, 16 for Club and Rave, 8 for Sicko. Quiet sections hold twice as long. The beat-by-beat pulsing doesn't change, only how often the look does.</p>
+  </div>
   <div class="field">
     <label>Strobe</label>
     <div class="seg" id="strobe"></div>
@@ -244,6 +254,9 @@ function render() {
   $('inNow').textContent = P.audio_live ? 'listening to ' + P.input : 'no input open';
   $('gain').value = Math.round(s.gain * 100); $('gainV').textContent = Math.round(s.gain * 100) + '%';
   $('gate').value = s.gate_db; $('gateV').textContent = s.gate_db + ' dB';
+  const hv = String(s.look_hold || 0);
+  $('hold').innerHTML = [['0', 'By vibe'], ['8', '8 beats'], ['16', '16 beats'], ['32', '32 beats'], ['64', '64 beats']].map(([v, t]) => `<button class="${v === hv ? 'on' : ''}" data-hold="${v}">${t}</button>`).join('');
+  $('hold').querySelectorAll('button').forEach(b => b.onclick = () => save({ look_hold: +b.dataset.hold }));
   seg($('strobe'), [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], s.strobe_limit, 'strobe_limit');
   $('max').value = Math.round(s.master_max * 100); $('maxV').textContent = Math.round(s.master_max * 100) + '%';
   $('mv').value = Math.round(s.mover_range * 100); $('mvV').textContent = Math.round(s.mover_range * 100) + '%';
@@ -333,6 +346,13 @@ async function loadShows() { SH = await (await fetch('/api/shows')).json(); rend
 function renderShows() {
   $('showSel').innerHTML = SH.shows.map(x => `<option value="${x.file}" ${x.current ? 'selected' : ''}>${x.name}${x.venue && x.venue !== x.name ? ' (' + x.venue + ')' : ''} · ${x.fixtures} fixtures, ${x.cues} cues</option>`).join('');
   $('curShow').textContent = 'now: ' + SH.current;
+  const del = SH.deleted || [];
+  $('trashBox').classList.toggle('hidden', !del.length); $('trashN').textContent = del.length;
+  $('trashList').innerHTML = del.map(x => `<div class="row" style="justify-content:space-between;margin:4px 0"><span style="font-size:13px">${x.name.replace(/</g, '&lt;')}${x.deleted ? ' <span style="color:var(--dim)">· deleted ' + x.deleted.slice(0, 4) + '-' + x.deleted.slice(4, 6) + '-' + x.deleted.slice(6, 8) + '</span>' : ' <span style="color:var(--dim)">· example show</span>'}</span><button data-restore="${x.id.replace(/"/g, '&quot;')}" style="padding:6px 10px;font-size:12px">Restore</button></div>`).join('');
+  document.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+    const r = await fetch('/api/shows/restore', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id: b.dataset.restore })});
+    const j = await r.json(); if (j.error) { alert(j.error); return; } await loadShows(); flashSaved();
+  });
   const v = SH.venue;
   if (document.activeElement !== $('vName')) $('vName').value = v.name;
   if (document.activeElement !== $('vNotes')) $('vNotes').value = v.notes;
@@ -350,6 +370,20 @@ $('vNotes').onchange = e => venue({ notes: e.target.value });
 ['Fog', 'Haze', 'Sparks', 'Bubbles', 'Co2'].forEach(k => $('v' + k).onchange = e => venue({ [k.toLowerCase()]: e.target.checked }));
 $('vMax').oninput = e => $('vMaxV').textContent = e.target.value + '%';
 $('vMax').onchange = e => venue({ master_max: +e.target.value >= 100 ? null : e.target.value / 100 });
+$('delShow').onclick = async () => {
+  const opt = $('showSel').selectedOptions[0]; if (!opt) return;
+  const x = SH.shows.find(s => s.file === opt.value);
+  const b = $('delShow'), msg = $('delMsg');
+  if (x && x.current) { msg.textContent = "That's the open show. Load another one first, then delete this one."; msg.classList.remove('hidden'); return; }
+  if (!b.classList.contains('sure')) {
+    b.classList.add('sure'); b.textContent = 'Delete ' + (x ? x.name : opt.value) + '?';
+    msg.textContent = 'Removes the show and the venue saved in it. You can restore it from Deleted shows below.'; msg.classList.remove('hidden');
+    setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Delete'; msg.classList.add('hidden'); }, 5000); return;
+  }
+  const r = await fetch('/api/shows/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ file: opt.value })});
+  const j = await r.json(); b.classList.remove('sure'); b.textContent = 'Delete'; msg.classList.add('hidden');
+  if (j.error) { alert(j.error); return; } await loadShows(); flashSaved();
+};
 $('loadShow').onclick = async () => {
   const j = await (await fetch('/api/shows/load', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ file: $('showSel').value })})).json();
   if (j.error) { alert(j.error); return; }

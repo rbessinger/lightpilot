@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.7 (public beta)
+## 0.8 (public beta)
+
+- **Looks paced like a lighting designer:** colors no longer step every bar. A look holds for a phrase (32 beats for Intro and Opener, 16 for Club and Rave, 8 for Sicko, double in quiet parts), then one layer changes on the next phrase line: the pattern, the movement or the beam, and less often the colors. Everything changes at once only on a drop or a new song. Breakdowns and the groove after a drop keep the colors. Prisms and gobo shake are saved for drops, and the prism joins from the second drop of a set. Adjustable in Settings (by vibe, or 8 to 64 beats).
+- **Cues and positions are fully editable** from the controller: rename, button color, fade time, reorder, copy, delete, and **Change** (load into the programmer to adjust and re-record).
+- **Folding panels** on the controller, remembered per device, with **Fold panels** for show time. Empty Cues and Positions panels fold away with a how-to. Rig + Controller can hide either side or widen the controller.
+- **Delete shows and venues**, with a **Deleted shows** list to restore them.
 
 - **Predict drops (beta, off by default):** counts bars on the beat grid and lands the drop look on the beat the drop hits, with an optional half-beat blackout or white lift just before. On the synthetic test bench (18 drops at 124, 128 and 140 BPM) it found 18 of 18 with a median error of 1 ms, against about 0.9 s late when reacting. A build that doesn't drop falls back within two beats. `python tests/drop_benchmark.py` reruns the measurement.
 - **Steadier beat grid through breakdowns:** the tempo is held while the kick is out, so the beat count survives to the drop, and snare rolls in a build are no longer mistaken for the kick drum. Fewer false drops, with prediction on or off.

@@ -35,7 +35,14 @@ LightPilot listens to the music about 86 times a second. It tracks the **kick dr
 | Build | Energy rising toward a drop | Chases speed up, accent lights brighten, beams tighten |
 | Drop | The big hit | An accent hit or strobe, then hard, saturated looks |
 
-**Autopilot** picks a palette, effects and a movement to suit the section and the **vibe**, and changes them as the song moves on.
+**Autopilot** picks a palette, effects and a movement to suit the section and the **vibe**, and paces the changes the way a lighting designer busks a show:
+
+- **Intensity moves with the beat; the look doesn't.** Pulses, chases and flashes follow the kick, but the colors, pattern and positions hold for a whole musical phrase.
+- **One thing at a time.** After a look has held (32 beats for Intro and Opener, 16 for Club and Rave, 8 for Sicko, twice as long in quiet parts), autopilot changes one layer on the next phrase line: the pattern, the movement or the beam, and less often the colors.
+- **Big changes are earned.** Everything changes at once only on a drop or a new song. A breakdown keeps the colors and calms the pattern. Coming out of a drop keeps the drop's colors with a calmer pattern, a breather before the next peak.
+- **Save the tricks.** Prisms and gobo shake are kept for drops, and the prism only joins from the second drop in a set, so the night builds instead of showing everything in the first ten minutes.
+
+You can set how long looks hold in Settings, **Lighting and safety** (by vibe, or 8, 16, 32 or 64 beats).
 
 **Groups** keep the rig from doing the same thing everywhere. Each group of fixtures runs its own effect, with colors that go together (opposites, neighbors, a triad). Only one **accent** group, or every other light in a single line, goes white on hits and builds. The whole rig is never plain white unless you ask for it.
 
@@ -100,6 +107,8 @@ The button next to the menu switches **Dark / Light / Auto** (Auto follows the d
 ## 4. The controller
 
 From top to bottom on a phone:
+
+**Panels fold.** Tap any panel's heading to fold it away or open it again. Each device remembers its own layout, so the iPad at the booth and the laptop can be set up differently. **Fold panels** in the top bar folds everything except the live view, performance buttons and cues in one tap (and **Open panels** brings them back). The Look library and Manual color start folded. In **Rig + Controller**, the top bar can hide the controller or the rig, or make the controller wider.
 
 **Top bar.** The view menu, theme, settings, and the **output** pill: the DMX interface name, `simulator` (no interface, preview mode), or red `DMX disconnected`.
 
@@ -289,6 +298,8 @@ Add the machine in Rig Studio like any fixture (library type **Fog / FX**, the g
 Cues are moments: Grand entrance, First dance, Cake cutting, Open dance floor, a band's walk-on. A cue plays on top of autopilot for the fixtures it includes, with its own fade time and effects.
 
 - **GO** runs the cues in order, **BACK** steps back, and **RELEASE** fades back to autopilot.
+- **Edit** (on the Cues and Positions headers) lets you rename, recolor the button, set the fade time, move up or down, copy or delete each one, right from the controller. **Change** loads a cue or position into Rig Studio's programmer: adjust it there and record it again under the same name.
+- With no cues or positions yet, those panels fold away with a short how-to.
 - **Note:** what's happening and who to wait for. It's shown on the run-of-show page.
 
 The **Run of show** page (`/show`) is made for an MC or planner on a phone. It shows what's on now, what's next with its note, one big **GO**, **Back**, and **Back to party**. With an MC PIN set, that's all they can reach.
@@ -300,6 +311,7 @@ The **Run of show** page (`/show`) is made for an MC or planner on a phone. It s
 A **show** is one file: the rig, the patch, cues, positions, button settings, effects-machine settings and the venue. Settings, **Show and venue**:
 
 - **Load** any saved show. **+ New show** starts one from an empty stage, a copy of this show, or a copy of any other show. **+ New venue** keeps your rig, cues and button settings and starts fresh venue info under the new name. **Save as new** keeps a copy under another name. The last show used opens at startup.
+- **Delete** removes a show and the venue saved in it (never the open one: load another first). Your own shows go to `shows/.trash` and can be brought back under **Deleted shows**. The two example shows that come with LightPilot are hidden instead, and can be restored the same way.
 - **Venue name and notes** (load-in door, power, house lights, contact, curfew) appear on the controller.
 - **Allowed machines:** untick fog, haze, cold sparks, bubbles or CO2 for venues that don't allow them, for example because of smoke detectors. Blocked machines never get a signal, and their controls are hidden with a note.
 - **Venue strobe rule** and **brightness cap:** the stricter of these and the global settings wins.

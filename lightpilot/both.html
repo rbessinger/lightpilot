@@ -14,14 +14,40 @@
   .wrap { display:grid; grid-template-columns:420px 1fr; flex:1; min-height:0; }
   iframe { border:0; width:100%; height:100%; display:block; }
   .left { border-right:1px solid #2a2a36; }
-  @media (max-width: 900px) { .wrap { grid-template-columns:1fr; grid-template-rows:50% 50%; } .left { border-right:0; border-bottom:1px solid #2a2a36; } }
+  .tbtn { font:600 12px -apple-system, system-ui, sans-serif; padding:5px 10px; border-radius:99px; border:1px solid #2a2a36; background:#16161d; color:#f2f2f5; cursor:pointer; }
+  html[data-theme=light] .tbtn { background:#f3f3f7; color:#14141b; border-color:#d9d9e2; }
+  .wrap.wide { grid-template-columns:560px 1fr; }
+  .wrap.noctl { grid-template-columns:0 1fr; } .wrap.noctl .left { visibility:hidden; border:0; }
+  .wrap.norig { grid-template-columns:1fr 0; } .wrap.norig iframe:not(.left) { visibility:hidden; }
+  @media (max-width: 900px) { .wrap, .wrap.wide { grid-template-columns:1fr; grid-template-rows:50% 50%; } .left { border-right:0; border-bottom:1px solid #2a2a36; }
+    .wrap.noctl { grid-template-rows:0 1fr; } .wrap.norig { grid-template-rows:1fr 0; } }
 </style>
 </head>
 <body>
-<div class="bar"><b>LIGHTPILOT</b><span id="lpnav"></span></div>
+<div class="bar"><b>LIGHTPILOT</b>
+  <button class="tbtn" id="tCtl" title="Hide or show the controller">Controller</button>
+  <button class="tbtn" id="tWide" title="Make the controller wider or narrower">Wider</button>
+  <button class="tbtn" id="tRig" title="Hide or show Rig Studio">Rig</button>
+  <span id="lpnav"></span></div>
 <div class="wrap">
   <iframe class="left" src="/" name="lp-/" title="Controller"></iframe>
   <iframe src="/rig" name="lp-/rig" title="Rig Studio"></iframe>
 </div>
+<script>
+(() => {
+  const w = document.querySelector('.wrap');
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const mode = () => { const m = get('lp.both') || ''; w.className = 'wrap ' + m;
+    document.getElementById('tCtl').textContent = m === 'noctl' ? 'Show controller' : 'Hide controller';
+    document.getElementById('tRig').textContent = m === 'norig' ? 'Show rig' : 'Hide rig';
+    document.getElementById('tWide').textContent = m === 'wide' ? 'Narrower' : 'Wider'; };
+  const flip = v => { put('lp.both', (get('lp.both') || '') === v ? '' : v); mode(); };
+  document.getElementById('tCtl').onclick = () => flip('noctl');
+  document.getElementById('tRig').onclick = () => flip('norig');
+  document.getElementById('tWide').onclick = () => flip('wide');
+  mode();
+})();
+</script>
 </body>
 </html>

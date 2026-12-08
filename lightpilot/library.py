@@ -320,15 +320,19 @@ def _dir_pos(x, d):
     return x
 
 
-def effect_cell(eff, i, x, n, beat, t):
+def effect_cell(eff, i, x, n, beat, t, phrase=None):
     """One cell of an effect. i = index in group, x = position 0..1 in group, n = cells in group.
-    Returns (intensity, k colour position, white mix)."""
+    Returns (intensity, k colour position, white mix).
+
+    Intensity moves with the beat, colour does not: the colour position only moves when `phrase`
+    changes (the engine's look director advances it on phrase boundaries, the way an LD holds a
+    colour for a section). Without `phrase` it falls back to one step per 16 beats."""
     p, sp = eff["pattern"], eff["speed"]
     b = beat * sp
     ph = b % 1.0
     decay = math.exp(-ph * 4.0)
     pos = _dir_pos(x, eff["dir"]) if eff["dir"] else x
-    bar = int(beat) // 4
+    bar = phrase if phrase is not None else int(beat) // 16
     if p == "pulse":
         return 0.3 + 0.7 * decay, i + bar, 0
     if p == "double":
@@ -336,12 +340,13 @@ def effect_cell(eff, i, x, n, beat, t):
         env = math.exp(-ph2 * 6) if ph < 0.5 else 0.15 * math.exp(-ph2 * 6)
         return 0.25 + 0.75 * env, i + bar, 0
     if p == "breathe":
-        return 0.35 + 0.65 * (0.5 + 0.5 * math.sin(b * math.pi / 2)), i * 0.5 + beat / 16, 0
+        return 0.35 + 0.65 * (0.5 + 0.5 * math.sin(b * math.pi / 2)), i * 0.5 + bar, 0
     if p == "color_step":
-        return 0.6 + 0.4 * decay, int(b) + i, 0
+        # neighbours hold different colours of the palette; the accent moves on the beat
+        return 0.6 + 0.4 * decay, bar + i, 0
     if p == "alternate":
         on = (int(b) + i) % 2 == 0
-        return (0.5 + 0.5 * decay) if on else 0.2, int(b) // 2 + (0 if on else 1), 0
+        return (0.5 + 0.5 * decay) if on else 0.2, bar + (i % 2), 0
     if p == "split":
         left = x < 0.5 if n > 1 else True
         on = (int(b) % 2 == 0) == left
@@ -352,7 +357,7 @@ def effect_cell(eff, i, x, n, beat, t):
         return (0.25 + 0.75 * math.exp(-((b * 2) % 1) * 5)) if hit else 0.2, i + bar, 0.3 if hit else 0
     if p == "twinkle":
         w = 0.5 + 0.5 * math.sin(t * (0.8 + _h(i, 1)) * sp * 2 + _h(i, 2) * 6.28)
-        return 0.25 + 0.6 * w, i + beat / 32, 0
+        return 0.25 + 0.6 * w, i + bar, 0
     if p == "chase":
         step = int(b) % max(1, n)
         idx = round(pos * (n - 1)) if n > 1 else 0
@@ -377,11 +382,11 @@ def effect_cell(eff, i, x, n, beat, t):
         lvl = (b / 4) % 1.0 * 1.25
         return (1.0 if pos <= lvl else 0.1), bar, 0
     if p == "wipe":
-        cyc = b / 2
-        done = pos <= (cyc % 1.0)
-        return 1.0, int(cyc) + (1 if done else 0), 0
+        # a slow wipe: one new colour crosses the group every 8 bars
+        cyc = b / 32
+        return 1.0, bar + int(cyc) + (1 if pos <= (cyc % 1.0) else 0), 0
     if p == "rainbow":
-        return 1.0, (pos * 2 + b / 4) * 1.0, 0
+        return 1.0, pos * 2 + b / 64, 0
     if p == "stack":
         k = int(b) % (n + 1) if n else 0
         idx = round(pos * (n - 1)) if n > 1 else 0

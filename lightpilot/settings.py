@@ -16,7 +16,8 @@ DEFAULTS = {
     "gain": 1.0,                # input gain (0.1..4)
     "auto_gain": True,
     "predict_drops": False,     # beta: hit drops on the phrase grid instead of reacting to them
-    "pre_drop": "none",         # none / blackout / lift in the half beat before a predicted drop          # bring quiet inputs up automatically (never boosts silence)
+    "pre_drop": "none",         # none / blackout / lift in the half beat before a predicted drop
+    "look_hold": 0,             # beats a look holds before autopilot changes part of it; 0 = by vibe
     "audio_vibe": True,         # with no song info from Serato, let the music's energy move the vibe
     "gate_db": -52.0,           # silence threshold in dBFS (-70 quiet room .. -30 loud room with a mic)
     "default_style": "club",    # vibe at startup
@@ -34,7 +35,9 @@ DEFAULTS = {
     "mc_pin": "",               # optional PIN that only opens the run-of-show page
     "auth_secret": "",          # random, made once; signs the login cookies
     "deck": {"model": "mk2", "keys": {}},   # Stream Deck layout from the Mapping page: key index -> action id
+    "hidden_shows": [],         # built-in example shows the user deleted (they come with updates, so they're hidden)
 }
+LOOK_HOLDS = (0, 8, 16, 32, 64)
 DECK_MODELS = {"mini": 6, "mk2": 15, "plus": 8, "neo": 8, "xl": 32, "pedal": 3}
 # Reading Serato's history while a set plays was too heavy on some DJ laptops. Off until it's
 # reworked; LightPilot uses Serato's audio output instead (beat, energy and auto vibe from the sound).
@@ -82,6 +85,13 @@ def validate(s: dict) -> dict:
             keys = {str(int(i)): str(a)[:80] for i, a in (v.get("keys") or {}).items()
                     if str(i).isdigit() and int(i) < DECK_MODELS[model] and a}
             out[k] = {"model": model, "keys": keys}
+        elif k == "look_hold":
+            try:
+                out[k] = int(v) if int(v) in LOOK_HOLDS else 0
+            except (TypeError, ValueError):
+                out[k] = 0
+        elif k == "hidden_shows" and isinstance(v, list):
+            out[k] = sorted({os.path.basename(str(x)) for x in v if x})[:200]
         elif k == "auth_secret":
             out[k] = str(v or "")[:64]
         elif k == "default_style":
