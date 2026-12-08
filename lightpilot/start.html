@@ -70,7 +70,7 @@
   fetch('/state').then(r => r.json()).then(s => {
     const el = document.getElementById('status');
     el.innerHTML = s.output === 'simulator'
-      ? '<span class="warn">Preview mode:</span> no USB DMX interface found, lights are shown on screen only. Plug it in and reopen LightPilot.'
+      ? '<span class="warn">Preview mode:</span> no USB DMX interface found, lights are shown on screen only. Plug it in, then press Reconnect DMX in Settings.'
       : '<span class="ok">Connected:</span> ' + s.output + ' · ' + s.cells.length + ' lights';
   });
   // ---- updates

@@ -85,6 +85,8 @@
   .gear { padding:5px 10px; font-size:11px; border-radius:99px; text-transform:none; letter-spacing:0; color:var(--text); background:var(--card); border:1px solid var(--line); font-weight:600; }
   button.perf small { display:block; font-size:10px; font-weight:500; color:var(--dim); margin-top:3px; letter-spacing:.3px; }
   button.perf.on small { color:#fff; }
+  #bpmL.lock::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:#3ddc84; margin-right:5px; vertical-align:1px; }
+  #bpmL.finding::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:#ffb020; margin-right:5px; vertical-align:1px; }
   .mini-l { display:block; font-size:12px; color:var(--dim); margin:6px 0 4px; }
   .grow { display:flex; align-items:center; gap:8px; margin:4px 0; }
   .grow span { flex:0 0 30%; font-size:13px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -547,7 +549,8 @@ async function poll() {
     $('sec').textContent = S.ov.autopilot ? S.section : 'manual';
     $('bpm').textContent = Math.round(S.bpm) + (S.link ? ' L' : '');
     const kl = (S.audio || {}).kick_lock || 0;
-    $('bpmL').textContent = kl >= 0.6 ? 'BPM · locked' : kl > 0 ? 'BPM · finding' : 'BPM';
+    $('bpmL').className = kl >= 0.6 ? 'lock' : kl > 0 ? 'finding' : '';
+    $('bpmL').title = kl >= 0.6 ? 'Locked to the kick drum' : kl > 0 ? 'Finding the beat' : '';
     renderHarm();
     const mc = S.manual_color, manOn = !S.ov.autopilot;
     document.querySelectorAll('#manual [data-c]').forEach(x => x.classList.toggle('on', manOn && !manGroup && x.dataset.c === mc));

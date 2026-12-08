@@ -1,0 +1,382 @@
+# LightPilot user manual
+
+This covers every page and button. For installing, see the [README](../README.md). For MIDI, Stream Deck and OSC, see [Controllers](CONTROLLERS.md). For DMX interfaces and audio, see [Hardware](HARDWARE.md).
+
+**Contents**
+
+1. [How LightPilot thinks](#1-how-lightpilot-thinks)
+2. [Starting, stopping and updating](#2-starting-stopping-and-updating)
+3. [Views, themes and multiple devices](#3-views-themes-and-multiple-devices)
+4. [The controller](#4-the-controller)
+5. [Rig Studio](#5-rig-studio)
+6. [Moving heads](#6-moving-heads)
+7. [Effects machines and safety](#7-effects-machines-and-safety)
+8. [Cues, positions and the run of show](#8-cues-positions-and-the-run-of-show)
+9. [Shows and venues](#9-shows-and-venues)
+10. [Settings](#10-settings)
+11. [Music in: audio, Serato and auto vibe](#11-music-in-audio-serato-and-auto-vibe)
+12. [Remote access](#12-remote-access)
+13. [Files and folders](#13-files-and-folders)
+14. [Troubleshooting](#14-troubleshooting)
+15. [Known limits in the beta](#15-known-limits-in-the-beta)
+
+---
+
+## 1. How LightPilot thinks
+
+LightPilot listens to the music about 86 times a second. It tracks the **kick drum** to lock to the beat, and it watches loudness, bass and brightness to decide which **section** the song is in:
+
+| Section | What it sounds like | What the lights do |
+| --- | --- | --- |
+| Silence / speech | No music, or someone talking | A dim, warm, still look |
+| Ambient / intro | Music with no kick | Slow, soft colors, wide beams |
+| Groove | A steady kick | The main show: effects per group, movement on the beat |
+| Breakdown | The kick drops out | Calmer, softer, focus pulled soft |
+| Build | Energy rising toward a drop | Chases speed up, accent lights brighten, beams tighten |
+| Drop | The big hit | An accent hit or strobe, then hard, saturated looks |
+
+**Autopilot** picks a palette, effects and a movement to suit the section and the **vibe**, and changes them as the song moves on.
+
+**Groups** keep the rig from doing the same thing everywhere. Each group of fixtures runs its own effect, with colors that go together (opposites, neighbors, a triad). Only one **accent** group, or every other light in a single line, goes white on hits and builds. The whole rig is never plain white unless you ask for it.
+
+**Your controls always win.** The order, from strongest down:
+
+1. Blackout.
+2. The blinder and strobe buttons.
+3. Cues and the programmer.
+4. Autopilot.
+
+Venue rules and the global safety limits sit on top of everything.
+
+---
+
+## 2. Starting, stopping and updating
+
+- **Mac:** open LightPilot from Applications. It runs in the background, with no Terminal window.
+- **Windows:** use the Start menu or the desktop shortcut.
+- **Linux:** run `.venv/bin/python -m lightpilot --open`.
+
+Either way, the **start page** opens with a QR code. Scan it on a phone or tablet on the same Wi-Fi. Opening LightPilot again while it's running just brings the start page back.
+
+The start page also has:
+
+- buttons for every view;
+- how many other devices are connected;
+- **Updates**: your version, what's new when an update is waiting, **Update now**, **Check for updates**, and **Undo last update** (puts the previous version back);
+- **Stop LightPilot**: blacks the lights out and quits.
+
+**Automatic updates** install when LightPilot opens, if there's internet. They never install in the middle of a show. If a new version fails its self-check, LightPilot rolls itself back. You can turn automatic updates off in Settings. Your shows, settings and custom fixtures are never touched by an update.
+
+---
+
+## 3. Views, themes and multiple devices
+
+The **view menu** at the top right of every page switches between:
+
+| View | For |
+| --- | --- |
+| Rig + Controller | A laptop or large tablet: the controller and Rig Studio side by side |
+| Rig Studio | Building and patching the rig, programming cues |
+| Controller | Running the show (phone, tablet or laptop) |
+| Previs only | The 3D stage full screen, for a second screen or a client |
+| Run of show (MC) | A simple GO / Back page for an MC or planner |
+| Settings | Global settings |
+| Start page | QR code, updates, stop |
+
+The button next to the menu switches **Dark / Light / Auto** (Auto follows the device's setting). Dark is the default because it's kinder in a dark room. Each device remembers its own choice.
+
+**Any number of devices** can be connected at once: phones, iPads, Android tablets and laptops. They all stay in sync, so a press on one shows on the others within a fraction of a second. The controller lays itself out in one column on a phone, two on a tablet in portrait, and three on a laptop or a tablet in landscape.
+
+**PIN lock** (Settings, Phones and tablets):
+
+- **Control PIN:** every other device must enter it once before it can open the controller, Rig Studio or Settings. Use it on venue Wi-Fi. The computer running LightPilot never asks.
+- **MC PIN:** opens only the run-of-show page. Give it to an MC or planner.
+- Settings lists the **connected devices** (type, address, and the page they're on).
+
+---
+
+## 4. The controller
+
+From top to bottom on a phone:
+
+**Top bar.** The view menu, theme, settings, and the **output** pill: the DMX interface name, `simulator` (no interface, preview mode), or red `DMX disconnected`.
+
+**Stage strip.** One dot per light, in its live color. Below it:
+
+- the **section**;
+- the **BPM**, with a green dot when it's locked to the kick and amber while it's finding the beat;
+- the current **effect** and the **beat** count;
+- the input level meter.
+
+**Now playing.** The song title, artist and BPM from Serato, when available.
+
+**Performance.** **BLINDER**, **STROBE** and **BLACKOUT** work like console flash buttons. The small line under each shows its mode. Under **Button settings** you can set, per button:
+
+- **Flash** (on while held), **Toggle** (tap on, tap off) or **Bump** (on for 1, 2, 4, 8 or 16 beats, then off by itself);
+- **Guard:** hold half a second to fire, so a stray tap can't black out a toast;
+- **Blinder:** level and color (white, warm, the current look, the manual color, or any color);
+- **Strobe:** rate (free speed, or locked to the beat at 1/4 to 1/32) and color;
+- **Blackout:** fade time;
+- **What each group does** while blinder or strobe is on: **Blind/Strobe** (joins in), **Dark** (goes out) or **Keep** (keeps its current look). For example, strobe the truss while the floor goes dark, or blind the audience with the front wash while the movers keep moving.
+
+**Cues.** **GO**, **BACK**, **RELEASE** (back to autopilot), plus a button per cue showing which one is next. **Run of show** opens the MC page.
+
+**Positions.** Saved moving-head positions (for example "Couple center"). Tap one to send the movers there, and tap again to release.
+
+**SFX.** Only the machines in your rig appear, and only the ones the venue allows:
+
+- **Fog:** **FOG (hold)**, **FOG 3s**, **AUTO FOG** (a burst on drops), **Fog blast thickness** (how hard the machine pumps), and the **Fog timer** (a burst every 1 to 15 minutes, for 2 to 10 seconds, all night). **Machine settings** sets the auto burst length and the minimum gap between bursts.
+- **Haze thickness** and **Fan speed** are separate sliders. Fan **AUTO** runs the hazer's fan with the haze level.
+- **BUBBLES** on/off.
+- **CO2:** **CO2 (hold)** cuts out after 5 seconds, **CO2 BLAST** fires the blast length, and **AUTO CO2** blasts on drops, at most every 45 seconds. Set the **Blast length** from 0.2 to 3 seconds.
+- **Cold sparks:** **ARM SPARKS** (lasts 5 minutes), then **FIRE (hold)** or **FIRE 3s**, plus **Height**.
+- **STOP ALL EFFECTS** stops everything and disarms the sparks.
+
+**Autopilot.** **AUTO** turns autopilot on or off (off = manual color). **NEXT LOOK** picks a new palette, effects and movement now. **ALL AUTO** lets go of everything you're holding (palette, effect, movement, color category, harmony). It lights up when autopilot is fully in charge.
+
+**Vibe.** **auto** (by song) follows the music. The vibes set the strobe budget, speed and brightness:
+
+| Vibe | Character |
+| --- | --- |
+| Intro | Doors open, dinner, cocktail hour. Slow and soft, never strobes. |
+| Opener | Warm-up sets and weddings. One flash on a drop, a short strobe at most, no prism, never fully tight beams. |
+| Club | The main room. Two beats of strobe on drops, strobe in builds. |
+| Rave | Faster, more strobe, more movement. |
+| Sicko Mode | Everything up: fastest effects, longest drop strobes, gobo shake. |
+
+Tapping a vibe turns auto off. Tap **auto** to hand it back.
+
+**Look library.** The card at the top shows the current palette, what each group is doing, and the mover movement.
+
+- **Colors:** 274 palettes in categories (Festival, Neon, Wedding, Warm, Cool, Pastel, Club, Retro, Seasonal, Sports and more), with search. Tap a category to keep autopilot to those colors. Tap a palette to hold it, and tap again to release. **How groups' colors relate:** Auto, Same, Neighbors, Opposites, Split or Triad.
+- **Effects:** 161 chases, waves, sparkles, color rolls and builds. Tap one to hold it on every group.
+- **Movement:** 133 moving-head movements (circle, figure 8, fan, ballyhoo, crossfire, crowd sweep, sky beams…) in together, rolling and mirrored versions. Only shown when the rig has movers.
+
+**Master.** Overall brightness, under the brightness ceiling.
+
+**Manual color.** Pick **Whole rig** or a single group, then tap a color, drag along the **rainbow bar** for any hue, or use **Pick** for an exact color. Manual color turns autopilot off. **Back to autopilot** turns it on again.
+
+---
+
+## 5. Rig Studio
+
+Rig Studio is where you build the rig, address it, and program cues and positions. It works on a laptop or tablet, and on a phone in a pinch. Changes stay local to your screen until you press **Save & apply**, which writes the show file (keeping a `.bak` of the previous one) and swaps the new rig in live. **Undo** and **Redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step through layout and patch edits, even across saves.
+
+### The 3D view
+
+- **Orbit:** drag. **Zoom:** scroll or pinch. **Front / Top / 3D** jump to a camera angle.
+- **Select:** tap a fixture. Tap more to add them, Cmd/Ctrl+A selects everything, and tapping empty space clears the selection.
+- **Move:** drag a fixture across the floor. With several selected, they move together. Hold **Shift** while dragging to raise or lower them.
+- The previs shows each fixture by type:
+  - pars and washes: soft wide beams;
+  - spots: a hard beam with a gobo on the floor (rotating or shaking when the music does it; blurred when the focus is soft);
+  - beams: narrow shafts;
+  - prisms: split beams;
+  - LED bars: one beam per pixel;
+  - blinders: a warm glow;
+  - strobes: real-rate flashes.
+- **Atmosphere:** fog rolls out of the fog machine and thicker blasts make more of it. Haze fills the room and makes the beams show up more, and fog lingers as haze. CO2 jets fire white columns, bubbles drift, and cold sparks fountain at their set height.
+
+### Rig tab
+
+The fixture list shows each fixture's live color, its **group** tag, its profile and its address. **ID** flashes that fixture white in the room. **Auto-group** sorts fixtures into groups: moving heads, truss, floor uplights, effects machines, and a front line of 4 or more split into outer and inner.
+
+**Edit one fixture:** name, group, universe, address, position (X left/right, height, Z front/back), tilt, direction and beam angle (limited to what that fixture's zoom can do). Moving heads have extra settings ([section 6](#6-moving-heads)). You can also **Duplicate** or **Remove** it.
+
+**Edit many fixtures at once** (select two or more):
+
+- **Select all / Same group / Same type / Clear.**
+- **Set group** for all of them. **Rename 1, 2, 3…** renames left to right, for example "Spot 1, Spot 2…".
+- **Position:**
+  - type an X, Height or Z to set it on all of them (empty boxes are left alone);
+  - **Nudge** them in 10 cm steps;
+  - **Align:** left, center, right, same height, front line or back line;
+  - **Arrange:** across the stage, an even gap (you set the meters), an arc, a circle, front to back, or mirror left/right.
+- **Aim:** tilt, direction and beam angle for all of them, plus **Point at center**, **Fan out** and **Straight ahead**.
+- **Patch:** a universe plus **Address in order** gives them consecutive addresses, left to right, from the address you type, with no gaps or overlaps.
+- **Moving heads:** hung, reverse pan, reverse tilt and music-driven beam for all of them. **Mirror pairs** reverses pan on the right side. **Copy limits from first.**
+- **Duplicate all** and **Remove.**
+
+### Add tab
+
+- **Library:** about 200 real fixtures. Filter by type (par, moving wash, moving spot, beam, bar, blinder, strobe, fog/FX) and brand, or search. Pick a **mode** and a **quantity**, plus a placement (front line, back truss, floor uplights, side stands), and **Add**. They're addressed into the next free channels.
+- **Build a fixture:** for anything not in the library.
+  1. Paste the channel list from its manual, one channel per line (`CH1 Pan`, `CH4 Color wheel`, `CH6 Strobe 0-7 open`).
+  2. Press **Read channels**. LightPilot guesses each channel's job (color, dimmer, strobe, pan/tilt with fine, zoom, focus, gobo, gobo rotation, prism, prism rotation, fog, haze, fan, bubbles, sparks, CO2) and the fixture type.
+  3. Fix any row it got wrong.
+  4. Press **Save**.
+
+  The fixture goes into your library (`profiles/custom/`, never touched by updates).
+
+### Patch tab
+
+- A 512-channel map per universe. Conflicts show in red. There's also an **addressing sheet** to set the fixtures by.
+- **Load-in check:**
+  - **Patch test** lights one fixture at a time, full white, with its name, address and where it should be. Step with **Next**, or let **Auto** step every 2 seconds. If the wrong light comes on, its address is wrong on the fixture.
+  - **Channel tester:** pick a fixture to get a slider for every channel, sent straight to DMX. **Release all** (or leaving the page) hands the lights back.
+
+### Program tab
+
+- Select fixtures, then set color, intensity and (for movers) pan and tilt. It goes live instantly.
+- **Store cue:** saves the look with a fade time and optional effects: a fog burst, haze level, bubbles, cold sparks (only if armed) and a CO2 blast. Each cue can have a **note** and a **song** ([section 8](#8-cues-positions-and-the-run-of-show)).
+- **Store position:** saves pan/tilt for the selected movers.
+
+---
+
+## 6. Moving heads
+
+- **Hung upside down:** for truss-mounted movers. The previs flips them and they move mirrored, like the real thing.
+- **Reverse pan / Reverse tilt:** to mirror a pair, or to fix a fixture mounted backwards.
+- **Pan and tilt limits:** keep beams out of eyes, off the ceiling and away from walls. Autopilot moves inside the limits, and cues and positions can never go past them. **Show limits on the real light** walks the fixture to each corner so you can check them in the room. **Full range** resets them.
+- **Music drives zoom, focus, gobos and prism** (on by default):
+  - calm parts: wide, open, soft focus;
+  - groove: gobos, which change every 16 beats, rotate, and sometimes shake; beam size breathes in and out over 8 beats, neighboring movers out of step; focus sharp or slowly breathing;
+  - builds: beams tighten;
+  - drops: tight beams, spinning gobos, and sometimes the prism (spinning).
+
+  Intro and Opener never go fully tight, never shake and never use the prism. Turn this off per fixture to keep a fixed beam.
+- **Movement size** (Settings) scales how far autopilot moves them.
+
+---
+
+## 7. Effects machines and safety
+
+| Machine | Controls | Safety |
+| --- | --- | --- |
+| Fog | Hold, 3 s burst, auto on drops (at most once per gap you set), timer, blast thickness | Auto fog never runs unless you turn it on |
+| Haze | Thickness, separate fan speed or auto | |
+| Bubbles | On/off | |
+| CO2 jet | Hold, blast (0.2 to 3 s), auto on drops | Held CO2 cuts out after 5 s; auto at most every 45 s; blackout and STOP stop it |
+| Cold sparks | ARM, then fire (hold or up to 5 s), height | Never fires unless armed; arming lasts 5 minutes; autopilot never fires sparks; a cue with sparks only fires them if armed (otherwise it warns); blackout and STOP kill them |
+
+Add the machine in Rig Studio like any fixture (library type **Fog / FX**, the generic profiles, or the builder). Check your machine's manual: many cold spark and CO2 units only fire inside a specific DMX range. Set the `on` value in the profile if needed.
+
+**Global safety** (Settings, Lighting and safety):
+
+- **Strobe:** Full, Gentle (slower, no automatic drop strobes) or Off (no strobing or flashing anywhere).
+- **Brightness ceiling.**
+
+**Venue rules** ([section 9](#9-shows-and-venues)) can block any machine and tighten these further. The stricter rule always wins.
+
+---
+
+## 8. Cues, positions and the run of show
+
+Cues are moments: Grand entrance, First dance, Cake cutting, Open dance floor, a band's walk-on. A cue plays on top of autopilot for the fixtures it includes, with its own fade time and effects.
+
+- **GO** runs the cues in order, **BACK** steps back, and **RELEASE** fades back to autopilot.
+- **Note:** what's happening and who to wait for. It's shown on the run-of-show page.
+- **Song:** type part of a title or artist. When Serato plays that song, the cue fires by itself, once per play. For example, "Perfect" for the first dance.
+
+The **Run of show** page (`/show`) is made for an MC or planner on a phone. It shows what's on now, what's next with its note, one big **GO**, **Back**, and **Back to party**. With an MC PIN set, that's all they can reach.
+
+---
+
+## 9. Shows and venues
+
+A **show** is one file: the rig, the patch, cues, positions, button settings, effects-machine settings and the venue. Settings, **Show and venue**:
+
+- **Load** any saved show, or **Save as new** to keep a copy per venue or client. The last show used opens at startup.
+- **Venue name and notes** (load-in door, power, house lights, contact, curfew) appear on the controller.
+- **Allowed machines:** untick fog, haze, cold sparks, bubbles or CO2 for venues that don't allow them, for example because of smoke detectors. Blocked machines never get a signal, and their controls are hidden with a note.
+- **Venue strobe rule** and **brightness cap:** the stricter of these and the global settings wins.
+
+---
+
+## 10. Settings
+
+Settings apply to every show and are saved on the computer running LightPilot.
+
+- **Show and venue:** see [section 9](#9-shows-and-venues).
+- **Audio:**
+  - input (Automatic, or pick a device) and a live meter;
+  - the auto-gain, kick lock and energy readout;
+  - **Auto-gain:** brings quiet inputs up and never boosts silence;
+  - **Input gain**;
+  - **Room noise:** sound below this counts as silence; raise it with a mic in a loud room.
+- **Serato:** follow what's playing, let each song move the vibe, and the energy-based vibe when there's no song info.
+- **Lighting and safety:** strobe limit, brightness ceiling, moving-head movement size, starting vibe.
+- **MIDI controller:** device and MIDI learn ([Controllers](CONTROLLERS.md)).
+- **DMX output:**
+  - the interface in use and **Reconnect DMX**;
+  - **USB interface type:** Automatic / Pro / Open / uDMX, with what's plugged in now;
+  - per-universe routes (USB, Art-Net or sACN), see [Hardware](HARDWARE.md).
+- **Phones, tablets and other people:** the address to open, connected devices, the control PIN and MC PIN, and the Companion/OSC addresses.
+- **Software:** your version, and automatic updates on/off.
+- **Recent sections:** the last song sections detected, useful for checking it hears your music right.
+
+---
+
+## 11. Music in: audio, Serato and auto vibe
+
+See [Hardware](HARDWARE.md#getting-the-music-in) for audio sources. A few things to know:
+
+- **Auto-gain** is on by default. With a mic across the room or a low line level, it raises the level (up to about +24 dB) so the kick is found the same way everywhere. It only adjusts while music is playing.
+- **Kick lock:** the green dot next to BPM means the beat grid is locked to the kick drum. Music without a steady kick (ballads, live jazz) runs on softer, slower looks, and that's expected.
+- **Serato** (same computer): LightPilot reads Serato's history log, so there's nothing to set up in Serato. Each track's BPM corrects half-time and double-time mistakes, and its genre can move the vibe.
+- **Auto vibe** moves around your **starting vibe** and never far from it. With Serato it goes by genre and BPM. Without song info it goes by the music's energy (kick density, tempo, brightness), and only after the mood has held for about 16 seconds. An Opener set never turns into a Rave.
+
+---
+
+## 12. Remote access
+
+Everything works on the local network with nothing to set up. To reach LightPilot from somewhere else, for example a second operator at FOH on another network or checking a rig from home, use [Tailscale](https://tailscale.com) (free for personal use):
+
+1. Install Tailscale on the LightPilot computer and on your phone or laptop, signed in to the same account.
+2. Open `http://<the computer's Tailscale name or 100.x address>:8080` on the remote device.
+3. Set a **control PIN** first.
+
+Don't forward port 8080 on a router to the open internet. LightPilot is built for trusted networks.
+
+---
+
+## 13. Files and folders
+
+Everything lives in the LightPilot folder (`~/LightPilot` on Mac and Linux, `%USERPROFILE%\LightPilot` on Windows):
+
+| Path | What |
+| --- | --- |
+| `shows/` | Your shows (`my_show.json` is the default; copies per venue). Back these up. |
+| `settings.json` | Global settings |
+| `profiles/custom/` | Fixtures you built |
+| `profiles/ofl/`, `profiles/gdtf/` | Library fixtures and any GDTF files you add |
+| `logs/lightpilot.log` | The log. Attach it to bug reports. |
+
+**GDTF files:** put `.gdtf` files in `profiles/gdtf/`, or download them from GDTF Share with `python -m lightpilot.gdtf_share login`, then `search <name>`, then `get <id>`. Fixtures you export from grandMA3 onPC as GDTF work too.
+
+**Command line options** (`python -m lightpilot --help`):
+
+- `--patch <show>`
+- `--output auto|usb|enttec|opendmx|udmx|artnet|sim`
+- `--input <audio device>`, `--list-inputs`
+- `--web-port 8080`, `--osc-port 9000`
+- `--wav <file>` (play a file instead of listening)
+- `--open`, `--log <file>`
+
+---
+
+## 14. Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Output says `simulator` | No DMX interface was found. Plug it in and press **Reconnect DMX** (Settings). Check the [hardware list](HARDWARE.md) and the USB interface type. |
+| Red `DMX disconnected` | The interface was unplugged or bumped. Plug it back in; it reconnects within a second or two. |
+| Lights flicker | With an "Open" type interface, try another USB port or a Pro type interface. Check the DMX cable and add a terminator at the end of the chain. |
+| Wrong light responds | Run the **Patch test** (Rig Studio, Patch). Check each fixture's address and DMX mode against the patch. |
+| Colors are wrong on one fixture | Its DMX mode on the fixture doesn't match the mode in the show. Check with the **Channel tester**. |
+| Yellow "No audio detected" | Check the input and level in Settings. On a Mac, allow the microphone (System Settings, Privacy & Security, Microphone, LightPilot). The lights keep running a dim warm look meanwhile. |
+| BPM wrong or never locks | Use a cleaner source (Serato's virtual audio or a line input). Make sure Serato is following, so the track BPM corrects half or double time. Raise **Room noise** if it's a mic in a loud room. |
+| Phone can't connect | Use the same Wi-Fi as the computer. Some venue networks block devices from seeing each other: use a travel router or the computer's hotspot. On Windows, allow Python on Private networks in the firewall. |
+| "Enter the PIN" on your phone | A control PIN is set. Enter it once per device, or clear it in Settings on the computer. |
+| An update misbehaves | **Undo last update** on the start page. |
+| Anything at a gig | **Stop LightPilot** blacks out and quits. Switch fixtures to their own sound-active mode, or plug in your usual controller, then send the log with a bug report afterwards. |
+
+---
+
+## 15. Known limits in the beta
+
+- Most USB interfaces and Art-Net/sACN nodes are implemented to their published protocols, but haven't been confirmed on real hardware yet.
+- Drop detection is strongest on dance music with a clear kick. Very soft sets mostly stay in ambient and groove looks.
+- Serato song info needs Serato on the same computer. Other DJ apps work through audio only.
+- One MIDI device at a time.
+- Ableton Link, the GDTF Share download and Windows-specific paths have had less real-world testing than the Mac.

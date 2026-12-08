@@ -1,0 +1,30 @@
+name: Fixture request
+description: A light that isn't in the library or doesn't behave right
+labels: ["fixture"]
+body:
+  - type: input
+    id: fixture
+    attributes:
+      label: Brand and model
+      placeholder: "Chauvet DJ Intimidator Spot 260X"
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: DMX mode(s) you use
+      placeholder: "11-channel"
+  - type: input
+    id: manual
+    attributes:
+      label: Link to the manual (or its DMX chart)
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong, if it's already in the library?
+  - type: textarea
+    id: chart
+    attributes:
+      label: Channel list (optional)
+      description: Paste it from the manual, one channel per line
+      render: text

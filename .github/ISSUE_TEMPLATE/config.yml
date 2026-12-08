@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User manual
+    url: https://github.com/rbessinger/lightpilot/blob/main/docs/MANUAL.md
+    about: How every page and button works, plus troubleshooting
+  - name: Hardware list
+    url: https://github.com/rbessinger/lightpilot/blob/main/docs/HARDWARE.md
+    about: Which DMX interfaces and nodes work

@@ -1,0 +1,67 @@
+name: Bug report
+description: Something didn't work the way it should
+labels: ["bug", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for testing LightPilot. The more detail, the faster it gets fixed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: "1. Open Rig Studio\n2. Select two movers\n3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: LightPilot version
+      description: Bottom of the Settings page, or the start page
+      placeholder: "0.7.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: ["macOS (Apple silicon)", "macOS (Intel)", "Windows 11", "Windows 10", "Linux", "Other"]
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Where
+      multiple: true
+      options: ["Controller", "Rig Studio", "Settings", "Run of show", "Start page / updates", "DMX output", "Audio / beat tracking", "MIDI / Stream Deck / OSC", "Install"]
+  - type: input
+    id: dmx
+    attributes:
+      label: DMX interface or node
+      placeholder: "ENTTEC Open DMX USB, DMXking eDMX1..."
+  - type: input
+    id: fixtures
+    attributes:
+      label: Fixtures involved
+      placeholder: "4x Chauvet SlimPAR Pro H, 2x ADJ Focus Spot 4Z"
+  - type: input
+    id: device
+    attributes:
+      label: Phone / tablet / browser (if it's a page problem)
+      placeholder: "iPhone 15 Safari, iPad Chrome..."
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last part of logs/lightpilot.log in the LightPilot folder
+      render: text
+  - type: checkboxes
+    id: gig
+    attributes:
+      label: Did this happen during a live event?
+      options:
+        - label: "Yes, at a gig"

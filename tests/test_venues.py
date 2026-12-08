@@ -8,7 +8,7 @@ from test_server import server, get, post  # noqa: F401
 def test_venue_rules_and_shows(server, tmp_path):  # noqa: F811
     show, base, _osc, path = server
     show.settings_path = str(tmp_path / "settings.json")
-    code, j = post(base + "/api/venue", {"name": "Ravenswood", "notes": "Smoke detectors", "fog": False,
+    code, j = post(base + "/api/venue", {"name": "Grand Ballroom", "notes": "Smoke detectors", "fog": False,
                                          "haze": False, "strobe": "off", "master_max": 0.7})
     assert code == 200 and j["venue"]["fog"] is False
     e = show.engine
@@ -17,9 +17,9 @@ def test_venue_rules_and_shows(server, tmp_path):  # noqa: F811
     e.command("haze", 0.8)
     lv = e.sfx_levels()
     assert lv["fog"] == 0 and lv["haze"] == 0 and lv["fan"] == 0, "banned machines get no signal"
-    assert json.load(open(path))["venue"]["name"] == "Ravenswood"
+    assert json.load(open(path))["venue"]["name"] == "Grand Ballroom"
     st = json.loads(get(base + "/state")[2])
-    assert st["venue"]["name"] == "Ravenswood" and "fog" in st["sfx"]["blocked"]
+    assert st["venue"]["name"] == "Grand Ballroom" and "fog" in st["sfx"]["blocked"]
     # settings can be stricter than the venue, never looser
     post(base + "/api/settings", {"master_max": 0.4, "strobe_limit": "full"})
     assert e.limits == {"strobe": "off", "master_max": 0.4}
@@ -31,7 +31,7 @@ def test_venue_rules_and_shows(server, tmp_path):  # noqa: F811
     assert show.engine.limits["strobe"] == "full"
     code, j = post(base + "/api/shows/load", {"file": os.path.basename(path)})
     assert code == 200
-    assert show.venue()["name"] == "Ravenswood" and show.engine.blocked_sfx == {"fog", "haze"}
+    assert show.venue()["name"] == "Grand Ballroom" and show.engine.blocked_sfx == {"fog", "haze"}
     assert json.load(open(show.settings_path))["last_show"] == os.path.basename(path)
     names = {x["file"]: x for x in json.loads(get(base + "/api/shows")[2])["shows"]}
     assert names["backyard_party.json"]["venue"] == "Backyard" and names[os.path.basename(path)]["current"]

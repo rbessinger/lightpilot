@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>LightPilot</title>
+  <defs>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3c5a" stop-opacity=".95"/><stop offset="1" stop-color="#ff3c5a" stop-opacity=".25"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb020" stop-opacity=".95"/><stop offset="1" stop-color="#ffb020" stop-opacity=".25"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3aa0ff" stop-opacity=".95"/><stop offset="1" stop-color="#3aa0ff" stop-opacity=".25"/></linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#0e0e14"/>
+  <g filter="url(#soft)" style="mix-blend-mode:screen">
+    <path d="M150 140 L84 420 L216 420 Z" fill="url(#r)"/>
+    <path d="M256 140 L190 420 L322 420 Z" fill="url(#a)"/>
+    <path d="M362 140 L296 420 L428 420 Z" fill="url(#b)"/>
+  </g>
+  <rect x="120" y="86" width="60" height="44" rx="10" fill="#2c2c38"/>
+  <rect x="226" y="86" width="60" height="44" rx="10" fill="#2c2c38"/>
+  <rect x="332" y="86" width="60" height="44" rx="10" fill="#2c2c38"/>
+  <ellipse cx="150" cy="128" rx="16" ry="10" fill="#ff3c5a"/>
+  <ellipse cx="256" cy="128" rx="16" ry="10" fill="#ffb020"/>
+  <ellipse cx="362" cy="128" rx="16" ry="10" fill="#3aa0ff"/>
+</svg>

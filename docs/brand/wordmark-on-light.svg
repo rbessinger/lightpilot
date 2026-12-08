@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 200" width="900" height="200">
+  <title>LightPilot</title>
+  <g transform="translate(0,0) scale(0.39)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="#0e0e14"/>
+    <path d="M150 140 L84 420 L216 420 Z" fill="#ff3c5a" opacity=".6"/>
+    <path d="M256 140 L190 420 L322 420 Z" fill="#ffb020" opacity=".6"/>
+    <path d="M362 140 L296 420 L428 420 Z" fill="#3aa0ff" opacity=".6"/>
+    <rect x="120" y="86" width="60" height="44" rx="10" fill="#2c2c38"/><rect x="226" y="86" width="60" height="44" rx="10" fill="#2c2c38"/><rect x="332" y="86" width="60" height="44" rx="10" fill="#2c2c38"/>
+    <ellipse cx="150" cy="128" rx="16" ry="10" fill="#ff3c5a"/><ellipse cx="256" cy="128" rx="16" ry="10" fill="#ffb020"/><ellipse cx="362" cy="128" rx="16" ry="10" fill="#3aa0ff"/>
+  </g>
+  <text x="225" y="128" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="2" fill="#14141b">Light<tspan fill="#ff3c5a">Pilot</tspan></text>
+</svg>
