@@ -30,6 +30,7 @@ class Channel:
     open_value: int = 255
     fine_of: int | None = None     # index of the coarse channel this one refines
     on_value: int = 255            # SFX: value sent when active (e.g. a cold spark machine's fire value)
+    presets: list = field(default_factory=list)   # color wheel / macro: [(dmx value, (r, g, b))]
 
 
 @dataclass
@@ -39,6 +40,32 @@ class Profile:
     mode: str
     channels: list = field(default_factory=list)
     source: str = "json"
+    # what the fixture is, for the previs and for limits (filled from the profile, or guessed)
+    kind: str | None = None          # par, wash, spot, beam, bar, blinder, strobe, laser, sfx
+    beam_range: tuple | None = None  # (min, max) beam angle in degrees
+    pan_range: float | None = None   # total pan in degrees (e.g. 540)
+    tilt_range: float | None = None  # total tilt in degrees (e.g. 270)
+    zoom_range: tuple | None = None  # zoom channel (angle at DMX 0, angle at DMX 255)
+    gobo: bool = False
+    prism: bool = False
+    categories: list = field(default_factory=list)
+
+    def infer_kind(self):
+        """Best guess for profiles that don't say what they are."""
+        if self.kind:
+            return self.kind
+        if self.sfx and not self.is_light:
+            self.kind = "sfx"
+        elif self.is_mover:
+            self.kind = "spot" if self.gobo else "wash"
+        elif self.cells > 1:
+            self.kind = "bar"
+        else:
+            self.kind = "par"
+        if self.is_mover:
+            self.pan_range = self.pan_range or 540.0
+            self.tilt_range = self.tilt_range or 270.0
+        return self.kind
 
     @property
     def footprint(self) -> int:
@@ -51,7 +78,7 @@ class Profile:
 
     @property
     def is_light(self) -> bool:
-        return any(c.role in COLOR_ROLES or c.role == "dimmer" for c in self.channels)
+        return any(c.role in COLOR_ROLES or c.role in ("dimmer", "dimmer_strobe", "color_wheel") for c in self.channels)
 
     @property
     def is_mover(self) -> bool:
@@ -81,8 +108,15 @@ def load_json_profile(path: str) -> Profile:
             dim_range=tuple(c.get("dim", (0, 255))), open_value=c.get("open", 255),
             on_value=c.get("on", 255),
         ))
-    return Profile(d.get("manufacturer", "Generic"), d.get("name", os.path.basename(path)),
-                   d.get("mode", ""), chans, "json")
+    pr = Profile(d.get("manufacturer", "Generic"), d.get("name", os.path.basename(path)),
+                 d.get("mode", ""), chans, "json")
+    for k in ("kind", "pan_range", "tilt_range", "gobo", "prism"):
+        if k in d:
+            setattr(pr, k, d[k])
+    for k in ("beam_range", "zoom_range"):
+        if k in d:
+            setattr(pr, k, tuple(d[k]))
+    return pr
 
 
 # ---------------------------------------------------------------- GDTF
@@ -192,48 +226,290 @@ def load_gdtf_profile(path: str, mode: str | None = None) -> Profile:
 
 
 # ---------------------------------------------------------------- Open Fixture Library
+_OFL_COLOR = {"Red": "red", "Green": "green", "Blue": "blue", "Amber": "amber", "White": "white",
+              "Warm White": "white", "Cold White": "white", "UV": "uv", "Lime": "lime", "Cyan": "cyan",
+              "Indigo": "uv"}
+
+
+def _ofl_value(v, res=255):
+    """OFL default values: int, '50%' or a 16-bit int."""
+    if isinstance(v, int):
+        return v if v <= 255 else v >> 8
+    if isinstance(v, str) and v.endswith("%"):
+        try:
+            return int(round(float(v[:-1]) / 100 * res))
+        except ValueError:
+            return 0
+    return 0
+
+
+def _deg(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str) and v.endswith("deg"):
+        try:
+            return float(v[:-3])
+        except ValueError:
+            return None
+    return None
+
+
+def _ofl_pixel_keys(d, repeat_for):
+    mx = d.get("matrix", {})
+    if isinstance(repeat_for, list):
+        return repeat_for
+    if "pixelKeys" in mx:
+        keys = [k for z in mx["pixelKeys"] for y in z for k in y if k]
+    else:
+        x, y, z = (list(mx.get("pixelCount", [1, 1, 1])) + [1, 1, 1])[:3]
+        if y == 1 and z == 1:
+            keys = [str(i + 1) for i in range(x)]
+        else:
+            keys = [f"({i + 1}, {j + 1}, {k + 1})" if z > 1 else f"({i + 1}, {j + 1})"
+                    for k in range(z) for j in range(y) for i in range(x)]
+    groups = mx.get("pixelGroups", {})
+    if isinstance(repeat_for, str) and repeat_for in groups and isinstance(groups[repeat_for], list):
+        return groups[repeat_for]
+    if repeat_for == "eachPixelABC":
+        return sorted(keys)
+    return keys
+
+
+def _ofl_expand_mode(d, m):
+    """Mode channel list with matrix inserts expanded: [(key, spec, pixel_index or None)]."""
+    avail, tmpl = d.get("availableChannels", {}), d.get("templateChannels", {})
+    alias = {}
+    for k, spec in list(avail.items()) + list(tmpl.items()):
+        for a in spec.get("fineChannelAliases", []):
+            alias[a] = k
+        for a in (spec.get("switchChannels") or {}).keys():
+            alias.setdefault(a, k)
+    out, pix_index = [], {}
+    # template channels can also be named directly in a mode, e.g. "Warm White Left"
+    resolved = {}
+    if tmpl and d.get("matrix"):
+        all_keys = _ofl_pixel_keys(d, "eachPixelXYZ")
+        groups = list((d["matrix"].get("pixelGroups") or {}).keys())
+        for tname, tspec in tmpl.items():
+            for k in all_keys:
+                resolved[tname.replace("$pixelKey", str(k))] = (tspec, k)
+            for g in groups:       # a pixel group ("Master") drives the whole fixture as one cell
+                resolved.setdefault(tname.replace("$pixelKey", g), (tspec, None))
+    for item in m.get("channels", []):
+        if item is None:
+            out.append((None, {}, None))
+        elif isinstance(item, dict) and item.get("insert") == "matrixChannels":
+            keys = _ofl_pixel_keys(d, item.get("repeatFor", "eachPixelXYZ"))
+            names = item.get("templateChannels", [])
+            for k in keys:
+                pix_index.setdefault(k, len(pix_index))
+            order = [(k, n) for k in keys for n in names] if item.get("channelOrder", "perPixel") == "perPixel" \
+                else [(k, n) for n in names for k in keys]
+            for k, n in order:
+                if n is None:
+                    out.append((None, {}, None))
+                else:
+                    out.append((n.replace("$pixelKey", str(k)), tmpl.get(n, {}), pix_index[k], n))
+        elif isinstance(item, str):
+            if item in avail:
+                out.append((item, avail[item], None))
+            elif item in resolved:
+                tspec, k = resolved[item]
+                if k is None:
+                    out.append((item, tspec, None))
+                else:
+                    pix_index.setdefault(k, len(pix_index))
+                    out.append((item, tspec, pix_index[k]))
+            else:
+                # a fine channel or switching alias, possibly of a template channel
+                base = alias.get(item)
+                if base is None:
+                    out.append((item, {}, None))
+                else:
+                    spec = avail.get(base) or tmpl.get(base, {})
+                    out.append((item, {**spec, "_fine_of": base}, None))
+    return [x if len(x) == 4 else (*x, None) for x in out]
+
+
+def _ofl_caps(spec):
+    if "capability" in spec:
+        return [spec["capability"]]
+    return spec.get("capabilities") or []
+
+
+def _hexrgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) if len(h) == 6 else None
+
+
+def _ofl_presets(caps, wheels, key=""):
+    """Single-colour slots of a colour wheel or macro channel: [(dmx centre, rgb)]."""
+    out = []
+    for c in caps:
+        r = c.get("dmxRange", [0, 255])
+        cols = None
+        if c.get("type") == "ColorPreset":
+            cols = c.get("colors")
+        elif c.get("type") == "WheelSlot":
+            wname = c.get("wheel") or key
+            if "gobo" in wname.lower():
+                continue
+            wheel = wheels.get(wname, {}) if wheels else {}
+            slots = wheel.get("slots", [])
+            n = c.get("slotNumber")
+            if isinstance(n, (int, float)) and float(n).is_integer() and 1 <= n <= len(slots):
+                slot = slots[int(n) - 1]
+                if slot.get("type") == "Open":
+                    cols = ["#ffffff"]
+                elif slot.get("type") == "Color":
+                    cols = slot.get("colors")
+        if cols and len(cols) == 1 and _hexrgb(cols[0]) is not None:
+            out.append(((r[0] + r[1]) // 2, _hexrgb(cols[0])))
+    colored = [c for _v, c in out if min(c) < 0.9]
+    return out if len(out) >= 2 and colored else []
+
+
+def _ofl_channel(spec, cats, wheels=None, key=""):
+    """Map one OFL channel to a LightPilot Channel."""
+    caps = _ofl_caps(spec)
+    types = {c.get("type") for c in caps}
+    default = _ofl_value(spec.get("defaultValue", 0))
+    ch = Channel("other", default=default)
+    first = caps[0] if caps else {}
+    t = first.get("type", "")
+    if "Pan" in types and len(types - {"Pan", "NoFunction"}) == 0:
+        ch.role = "pan"
+    elif "Tilt" in types and len(types - {"Tilt", "NoFunction"}) == 0:
+        ch.role = "tilt"
+    elif types & {"ColorPreset", "WheelSlot"} and _ofl_presets(caps, wheels, key):
+        ch.role = "color_wheel"
+        ch.presets = _ofl_presets(caps, wheels, key)
+        ch.default = ch.presets[0][0]
+    elif t == "ColorIntensity" and len(caps) <= 2:
+        ch.role = _OFL_COLOR.get(first.get("color"), "other")
+    elif "Intensity" in types and ("ShutterStrobe" in types or "StrobeSpeed" in types):
+        ch.role = "dimmer_strobe"
+        for c in caps:
+            r = c.get("dmxRange", [0, 255])
+            if c.get("type") == "Intensity":
+                ch.dim_range = (r[0], r[1])
+            elif c.get("type") == "ShutterStrobe" and c.get("shutterEffect") == "Strobe":
+                ch.strobe_range = (r[0], r[1])
+            elif c.get("type") == "ShutterStrobe" and c.get("shutterEffect") == "Open":
+                ch.open_value = r[0]
+    elif t == "Intensity" and len(types) == 1:
+        ch.role = "dimmer"
+    elif "ShutterStrobe" in types or "StrobeSpeed" in types:
+        ch.role = "strobe"
+        opens = [c for c in caps if c.get("type") == "ShutterStrobe" and c.get("shutterEffect") == "Open"]
+        strobes = [c for c in caps if c.get("type") in ("ShutterStrobe", "StrobeSpeed")
+                   and c.get("shutterEffect", "Strobe") in ("Strobe",)]
+        ch.off = opens[0]["dmxRange"][0] if opens and "dmxRange" in opens[0] else (0 if not opens else 255)
+        if strobes and "dmxRange" in strobes[0]:
+            ch.strobe_range = tuple(strobes[0]["dmxRange"])
+        ch.default = ch.off
+    elif t == "Zoom":
+        ch.role = "zoom"
+    elif t in ("FogOutput", "Fog"):
+        haze = "Hazer" in cats or first.get("fogType") == "Haze"
+        ch.role = "haze" if haze else "fog"
+        if len(caps) > 1 and all("dmxRange" in c for c in caps):
+            # e.g. 0-9 off, 10-255 output: send from the first "on" value up
+            on = [c for c in caps if c.get("type") in ("FogOutput", "Fog")]
+            ch.off = caps[0]["dmxRange"][0] if caps[0].get("type") not in ("FogOutput", "Fog") else 0
+            ch.on_value = on[-1]["dmxRange"][1] if on else 255
+    elif t in ("Rotation", "Speed") and "Fan" in cats:
+        ch.role = "fan"
+    return ch
+
+
+def _ofl_kind(d, chans):
+    cats = d.get("categories", [])
+    roles = {c.role for c in chans}
+    lens = d.get("physical", {}).get("lens", {})
+    beam = lens.get("degreesMinMax")
+    caps = [c for spec in d.get("availableChannels", {}).values() for c in _ofl_caps(spec)]
+    has_gobo = any(c.get("type") in ("WheelSlot", "WheelShake", "WheelRotation") and "gobo" in str(c.get("wheel", "")).lower()
+                   for c in caps) or any("gobo" in k.lower() for k in d.get("availableChannels", {}))
+    has_prism = any(c.get("type") in ("Prism", "PrismRotation") for c in caps)
+    if "Smoke" in cats or "Hazer" in cats or roles & {"fog", "haze"}:
+        kind = "sfx"
+    elif "Moving Head" in cats or "Scanner" in cats or roles & {"pan", "tilt"}:
+        narrow = beam and beam[0] <= 4 and beam[1] <= 12
+        if narrow:
+            kind = "beam"
+        elif has_gobo:
+            kind = "spot"
+        else:
+            kind = "wash"
+    elif "Pixel Bar" in cats:
+        kind = "bar"
+    elif "Blinder" in cats:
+        kind = "blinder"
+    elif "Strobe" in cats and not roles & set(COLOR_ROLES):
+        kind = "strobe"
+    elif "Laser" in cats:
+        kind = "laser"
+    elif "Matrix" in cats:
+        kind = "bar"
+    else:
+        kind = "par"
+    pan = next((c for c in caps if c.get("type") == "Pan"), {})
+    tilt = next((c for c in caps if c.get("type") == "Tilt"), {})
+    span = lambda c: (abs(_deg(c.get("angleEnd")) - _deg(c.get("angleStart")))
+                      if _deg(c.get("angleEnd")) is not None and _deg(c.get("angleStart")) is not None else None)
+    zoom = next((c for c in caps if c.get("type") == "Zoom"), None)
+    zoom_range = None
+    if zoom and _deg(zoom.get("angleStart")) is not None and _deg(zoom.get("angleEnd")) is not None:
+        zoom_range = (_deg(zoom.get("angleStart")), _deg(zoom.get("angleEnd")))
+    return dict(kind=kind, beam_range=tuple(beam) if beam else None, pan_range=span(pan), tilt_range=span(tilt),
+                zoom_range=zoom_range, gobo=has_gobo, prism=has_prism, categories=cats)
+
+
 def load_ofl_profile(path: str, mode: str | None = None) -> Profile:
+    """Open Fixture Library JSON (https://open-fixture-library.org), including pixel bars and fine channels."""
     with open(path) as f:
         d = json.load(f)
-    avail = d.get("availableChannels", {})
     modes = d.get("modes", [])
     m = modes[0]
     if mode:
-        m = next(x for x in modes if x.get("name", "").lower() == mode.lower())
-    chans = []
-    for key in m["channels"]:
+        m = next(x for x in modes if x.get("name", "").lower() == mode.lower()
+                 or x.get("shortName", "").lower() == mode.lower())
+    cats = d.get("categories", [])
+    entries = _ofl_expand_mode(d, m)
+    chans, index_of = [], {}
+    for i, (key, spec, pix, _tname) in enumerate(entries):
         if key is None:
             chans.append(Channel("other"))
             continue
-        spec = avail.get(key, {})
-        cap = spec.get("capability") or (spec.get("capabilities") or [{}])[0]
-        t = cap.get("type", "")
-        role = "other"
-        if t == "Intensity":
-            role = "dimmer"
-        elif t == "ColorIntensity":
-            role = {"Red": "red", "Green": "green", "Blue": "blue", "Amber": "amber",
-                    "White": "white", "Warm White": "white", "Cold White": "white",
-                    "UV": "uv", "Lime": "lime", "Cyan": "cyan"}.get(cap.get("color"), "other")
-        elif t in ("ShutterStrobe", "StrobeSpeed"):
-            role = "strobe"
-        elif t == "Pan":
-            role = "pan"
-        elif t == "Tilt":
-            role = "tilt"
-        chans.append(Channel(role=role, default=spec.get("defaultValue", 0) if isinstance(spec.get("defaultValue"), int) else 0))
-    return Profile(d.get("manufacturerKey", "?"), d.get("name", "?"), m.get("name", ""), chans, "ofl")
+        index_of.setdefault(key, i)
+        if "_fine_of" in spec:
+            coarse = index_of.get(spec["_fine_of"])
+            base = _ofl_channel(spec, cats, d.get("wheels"), key)
+            role = base.role + "_fine" if base.role in ("pan", "tilt", "dimmer") else "other"
+            chans.append(Channel(role, cell=pix or 0, fine_of=coarse))
+            continue
+        ch = _ofl_channel(spec, cats, d.get("wheels"), key)
+        ch.cell = pix or 0
+        chans.append(ch)
+    pr = Profile(d.get("manufacturerKey", os.path.basename(os.path.dirname(path))), d.get("name", "?"),
+                 m.get("name", ""), chans, "ofl")
+    for k, v in _ofl_kind(d, chans).items():
+        setattr(pr, k, v)
+    return pr
 
 
 def load_profile(path: str, mode: str | None = None) -> Profile:
     low = path.lower()
     if low.endswith(".gdtf"):
-        return load_gdtf_profile(path, mode)
-    with open(path) as f:
-        head = json.load(f)
-    if "availableChannels" in head:
-        return load_ofl_profile(path, mode)
-    return load_json_profile(path)
+        pr = load_gdtf_profile(path, mode)
+    else:
+        with open(path) as f:
+            head = json.load(f)
+        is_ofl = "availableChannels" in head or "templateChannels" in head or "modes" in head
+        pr = load_ofl_profile(path, mode) if is_ofl else load_json_profile(path)
+    pr.infer_kind()
+    return pr
 
 
 # ---------------------------------------------------------------- patch
@@ -252,6 +528,14 @@ class Fixture:
     beam: float = 25.0             # beam angle in degrees (previs)
     profile_path: str = ""
     mode: str | None = None
+    # moving heads: how it's mounted and where it may point (0..1 of the full pan/tilt range)
+    hung: bool = False             # hanging upside down from a truss
+    invert_pan: bool = False
+    invert_tilt: bool = False
+    pan_min: float = 0.0
+    pan_max: float = 1.0
+    tilt_min: float = 0.0
+    tilt_max: float = 1.0
 
 
 def load_patch(path: str) -> list[Fixture]:
@@ -259,6 +543,10 @@ def load_patch(path: str) -> list[Fixture]:
     with open(path) as f:
         d = json.load(f)
     return fixtures_from_dict(d, base)
+
+
+def _unit(v) -> float:
+    return max(0.0, min(1.0, float(v)))
 
 
 def fixtures_from_dict(d: dict, base: str) -> list[Fixture]:
@@ -278,7 +566,14 @@ def fixtures_from_dict(d: dict, base: str) -> list[Fixture]:
             z=float(fx.get("z", 0.0)), aim=float(fx.get("aim", 30.0)),
             yaw=float(fx.get("yaw", 0.0)), beam=float(fx.get("beam", 25.0)),
             profile_path=ppath, mode=fx.get("mode"),
+            hung=bool(fx.get("hung", False)), invert_pan=bool(fx.get("invert_pan", False)),
+            invert_tilt=bool(fx.get("invert_tilt", False)),
+            pan_min=_unit(fx.get("pan_min", 0.0)), pan_max=_unit(fx.get("pan_max", 1.0)),
+            tilt_min=_unit(fx.get("tilt_min", 0.0)), tilt_max=_unit(fx.get("tilt_max", 1.0)),
         ))
+        f = out[-1]
+        if f.pan_min > f.pan_max or f.tilt_min > f.tilt_max:
+            raise ValueError(f"{f.name}: the lowest pan/tilt limit is above the highest")
     names = [f.name for f in out]
     dupes = {x for x in names if names.count(x) > 1}
     if dupes:
@@ -303,49 +598,84 @@ def check_addresses(fixtures: list[Fixture]):
 
 def _kind(pr) -> dict:
     """What a profile is, so Rig Studio can draw it right before the rig is saved."""
-    return {"light": pr.is_light, "mover": pr.is_mover, "sfx": pr.sfx, "roles": [c.role for c in pr.channels]}
+    pr.infer_kind()
+    return {"light": pr.is_light, "mover": pr.is_mover, "sfx": pr.sfx, "roles": [c.role for c in pr.channels],
+            "kind": pr.kind, "beam_range": pr.beam_range, "pan_range": pr.pan_range, "tilt_range": pr.tilt_range,
+            "zoom": bool(pr.zoom_range) or any(c.role == "zoom" for c in pr.channels),
+            "gobo": pr.gobo, "prism": pr.prism}
+
+
+_BRANDS = {}
+_LIB_CACHE = {}
+
+
+def _brand(profiles_dir, key):
+    if not _BRANDS:
+        try:
+            with open(os.path.join(profiles_dir, "ofl", "manufacturers.json")) as f:
+                _BRANDS.update({k: v["name"] for k, v in json.load(f).items()})
+        except Exception:
+            _BRANDS["_"] = "_"
+    return _BRANDS.get(key, key.replace("-", " ").title())
+
+
+def _scan_file(path, rel, fn, profiles_dir):
+    if fn.lower().endswith(".gdtf"):
+        modes = list_gdtf_modes(path)
+        first = load_profile(path, modes[0]) if modes else None
+        mode_info = []
+        for m in modes:
+            try:
+                pr = load_profile(path, m)
+                mode_info.append({"name": m, "footprint": pr.footprint, "cells": pr.cells, **_kind(pr)})
+            except Exception:
+                pass
+        return {"path": rel, "manufacturer": first.manufacturer if first else "?",
+                "name": first.name if first else fn, "format": "GDTF", "modes": mode_info,
+                "kind": mode_info[-1]["kind"] if mode_info else "par"}
+    if not fn.lower().endswith(".json") or fn in ("manufacturers.json",):
+        return None
+    with open(path) as f:
+        d = json.load(f)
+    if "modes" in d and ("availableChannels" in d or "templateChannels" in d):
+        mode_info = []
+        for m in d.get("modes", []):
+            try:
+                pr = load_profile(path, m.get("name"))
+                mode_info.append({"name": m.get("name"), "footprint": pr.footprint, "cells": pr.cells, **_kind(pr)})
+            except Exception:
+                pass
+        if not mode_info:
+            return None
+        # most capable mode first: that's the one Rig Studio picks by default
+        best = max(range(len(mode_info)), key=lambda i: (mode_info[i]["cells"] > 1, mode_info[i]["footprint"]))
+        mode_info.insert(0, mode_info.pop(best))
+        brand_key = os.path.basename(os.path.dirname(path))
+        return {"path": rel, "manufacturer": _brand(profiles_dir, brand_key), "name": d.get("name", fn),
+                "format": "OFL", "modes": mode_info, "kind": mode_info[0]["kind"],
+                "categories": d.get("categories", [])}
+    if "channels" in d:
+        pr = load_profile(path)
+        return {"path": rel, "manufacturer": pr.manufacturer, "name": pr.name, "format": "JSON", "kind": pr.kind,
+                "modes": [{"name": None, "label": pr.mode, "footprint": pr.footprint, "cells": pr.cells, **_kind(pr)}]}
+    return None
 
 
 def scan_library(profiles_dir: str) -> list[dict]:
-    """Every profile under profiles/ (native JSON, OFL JSON, GDTF), with its modes."""
+    """Every profile under profiles/ (native JSON, Open Fixture Library JSON, GDTF), with its modes.
+    Cached per file, so the ~200 bundled fixtures cost nothing after the first scan."""
     items = []
     for root, _, files in os.walk(profiles_dir):
         for fn in sorted(files):
             path = os.path.join(root, fn)
             rel = os.path.relpath(path, profiles_dir)
             try:
-                if fn.lower().endswith(".gdtf"):
-                    modes = list_gdtf_modes(path)
-                    first = load_gdtf_profile(path, modes[0]) if modes else None
-                    mode_info = []
-                    for m in modes:
-                        try:
-                            pr = load_gdtf_profile(path, m)
-                            mode_info.append({"name": m, "footprint": pr.footprint, "cells": pr.cells, **_kind(pr)})
-                        except Exception:
-                            pass
-                    items.append({"path": rel, "manufacturer": first.manufacturer if first else "?",
-                                  "name": first.name if first else fn, "format": "GDTF", "modes": mode_info})
-                elif fn.lower().endswith(".json"):
-                    with open(path) as f:
-                        d = json.load(f)
-                    if "availableChannels" in d:
-                        mode_info = []
-                        for m in d.get("modes", []):
-                            info = {"name": m.get("name"), "footprint": len(m.get("channels", [])), "cells": 1}
-                            try:
-                                info.update(_kind(load_ofl_profile(path, m.get("name"))))
-                            except Exception:
-                                pass
-                            mode_info.append(info)
-                        items.append({"path": rel, "manufacturer": d.get("manufacturerKey", "?"),
-                                      "name": d.get("name", fn), "format": "OFL", "modes": mode_info})
-                    elif "channels" in d:
-                        pr = load_json_profile(path)
-                        items.append({"path": rel, "manufacturer": pr.manufacturer, "name": pr.name,
-                                      "format": "JSON", "modes": [{"name": None, "label": pr.mode,
-                                                                   "footprint": pr.footprint, "cells": pr.cells,
-                                                                   **_kind(pr)}]})
+                key = (path, os.path.getmtime(path))
+                if key not in _LIB_CACHE:
+                    _LIB_CACHE[key] = _scan_file(path, rel, fn, profiles_dir)
+                if _LIB_CACHE[key]:
+                    items.append(_LIB_CACHE[key])
             except Exception as e:
                 items.append({"path": rel, "error": str(e)})
+    items.sort(key=lambda x: (x.get("path", "").startswith("ofl"), x.get("manufacturer", ""), x.get("name", "")))
     return items

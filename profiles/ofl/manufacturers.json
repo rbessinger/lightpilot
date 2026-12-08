@@ -1,0 +1,53 @@
+{
+ "american-dj": {
+  "name": "American DJ"
+ },
+ "chauvet-dj": {
+  "name": "Chauvet DJ"
+ },
+ "chauvet-professional": {
+  "name": "Chauvet Professional"
+ },
+ "martin": {
+  "name": "Martin"
+ },
+ "blizzard": {
+  "name": "Blizzard"
+ },
+ "clay-paky": {
+  "name": "Clay Paky"
+ },
+ "elation": {
+  "name": "Elation"
+ },
+ "etc": {
+  "name": "ETC"
+ },
+ "shehds": {
+  "name": "Shehds"
+ },
+ "venue": {
+  "name": "Venue"
+ },
+ "robe": {
+  "name": "Robe"
+ },
+ "ayrton": {
+  "name": "Ayrton"
+ },
+ "glp": {
+  "name": "GLP"
+ },
+ "eliminator": {
+  "name": "Eliminator Lighting"
+ },
+ "betopper": {
+  "name": "Betopper"
+ },
+ "uking": {
+  "name": "U`King"
+ },
+ "rockville": {
+  "name": "Rockville"
+ }
+}

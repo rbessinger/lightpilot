@@ -26,6 +26,39 @@ def rgb_to_channels(rgb, roles):
     return out
 
 
+def nearest_preset(rgb, presets):
+    """Colour wheels and macros: the slot closest to the colour we want (brightness-normalised)."""
+    m = max(rgb) or 1.0
+    want = tuple(c / m for c in rgb)
+    best, bd = presets[0][0], 9e9
+    for val, col in presets:
+        cm = max(col) or 1.0
+        d = sum((a - b / cm) ** 2 for a, b in zip(want, col))
+        if d < bd:
+            best, bd = val, d
+    return best
+
+
+def mover_dmx(f, pan, tilt):
+    """Logical pan/tilt (0..1) to what the fixture receives: limits first, then inversion."""
+    pan = min(f.pan_max, max(f.pan_min, pan))
+    tilt = min(f.tilt_max, max(f.tilt_min, tilt))
+    if f.invert_pan:
+        pan = 1.0 - pan
+    if f.invert_tilt:
+        tilt = 1.0 - tilt
+    return pan, tilt
+
+
+def zoom_value(f):
+    """Zoom channel value that gives the fixture's beam angle (Rig Studio), if the profile says how."""
+    zr = f.profile.zoom_range
+    if not zr or zr[0] == zr[1]:
+        return None
+    t = (f.beam - zr[0]) / (zr[1] - zr[0])
+    return max(0, min(255, int(round(t * 255))))
+
+
 def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | None = None) -> dict[int, bytearray]:
     sfx = sfx or {}
     frames: dict[int, bytearray] = {}
@@ -58,10 +91,16 @@ def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | N
                 break
             if ch.role in SFX_ROLES:
                 lvl = float(sfx.get(ch.role, 0.0))
-                if ch.role in ("fog", "bubbles", "sparks"):
+                if ch.role in ("bubbles", "sparks"):
                     frame[addr] = ch.on_value if lvl > 0 else ch.off
+                elif ch.role == "fog":   # proportional output, never below the machine's "on" point
+                    frame[addr] = max(ch.off + 1, min(255, int(round(lvl * ch.on_value)))) if lvl > 0 else ch.off
                 else:   # haze, fan, sparks_height: proportional
                     frame[addr] = max(0, min(255, int(round(lvl * ch.on_value))))
+                continue
+            if ch.role == "zoom":
+                z = zoom_value(f)
+                frame[addr] = ch.default if z is None else z
                 continue
             entry = cell_vals.get(ch.cell) or cell_vals.get(0)
             if entry is None:
@@ -90,10 +129,17 @@ def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | N
                     lo, hi = ch.dim_range
                     frame[addr] = int(lo + (hi - lo) * inten)
                 continue
-            elif role == "pan":
-                v = L.pan
-            elif role == "tilt":
-                v = L.tilt
+            elif role in ("pan", "tilt", "pan_fine", "tilt_fine"):
+                pan, tilt = mover_dmx(f, L.pan, L.tilt)
+                v = pan if role.startswith("pan") else tilt
+                if role.endswith("_fine"):    # 16-bit movement: the remainder below one coarse step
+                    frame[addr] = max(0, min(255, int(round((v * 255 - int(v * 255)) * 255))))
+                    continue
+                frame[addr] = max(0, min(255, int(v * 255)))
+                continue
+            elif role == "color_wheel":
+                frame[addr] = nearest_preset(L.rgb, ch.presets) if ch.presets else ch.default
+                continue
             elif role.endswith("_fine"):
                 frame[addr] = 0
                 continue
