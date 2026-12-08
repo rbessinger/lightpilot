@@ -92,7 +92,7 @@ def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | N
                 break
             if ch.role in SFX_ROLES:
                 lvl = float(sfx.get(ch.role, 0.0))
-                if ch.role in ("bubbles", "sparks"):
+                if ch.role in ("bubbles", "sparks", "co2"):
                     frame[addr] = ch.on_value if lvl > 0 else ch.off
                 elif ch.role == "fog":   # proportional output, never below the machine's "on" point
                     frame[addr] = max(ch.off + 1, min(255, int(round(lvl * ch.on_value)))) if lvl > 0 else ch.off

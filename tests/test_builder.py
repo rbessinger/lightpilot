@@ -62,3 +62,8 @@ def test_builder_api_adds_to_library(server):  # noqa: F811
         full = os.path.join(old, j["path"])
         if os.path.exists(full):
             os.remove(full)
+
+
+def test_co2_channel_is_recognised():
+    from lightpilot.builder import guess_role
+    assert guess_role("CH1 CO2 jet") == "co2" and guess_role("Cryo blast") == "co2"

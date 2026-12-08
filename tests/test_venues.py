@@ -45,3 +45,31 @@ def test_rig_save_keeps_safety_limits(server, tmp_path):  # noqa: F811
     rig = json.loads(get(base + "/api/rig")[2])
     assert post(base + "/api/rig", rig)[0] == 200
     assert show.engine.limits["strobe"] == "off", "saving the rig used to reset this"
+
+
+def test_co2_blast_hold_cutoff_auto_and_venue_block():
+    import time as _t
+    from lightpilot import engine as eng_mod
+    from test_engine import wedding_engine
+    from lightpilot.fixtures import load_profile, Fixture
+    import os
+    from conftest import ROOT
+    _, e = wedding_engine("club")
+    e.command("co2_burst", 0.3)
+    assert e.sfx_levels()["co2"] == 1.0
+    _t.sleep(0.35)
+    assert e.sfx_levels()["co2"] == 0.0
+    e.command("co2", True)
+    e.sfx["co2_hold_since"] -= eng_mod.CO2_MAX_HOLD + 1          # held too long: cuts out on its own
+    assert e.sfx_levels()["co2"] == 0.0 and not e.sfx["co2_hold"]
+    e.command("co2", True)
+    e.command("blackout", True)
+    assert e.sfx_levels()["co2"] == 0.0, "blackout stops CO2"
+    e.command("blackout", False)
+    e.command("stop")
+    assert e.sfx_levels()["co2"] == 0.0
+    e.command("co2_burst", 2)
+    e.blocked_sfx = {"co2"}
+    assert e.sfx_levels()["co2"] == 0.0, "venue said no"
+    prof = load_profile(os.path.join(ROOT, "profiles", "generic_co2_jet_1ch.json"))
+    assert prof.sfx == ["co2"] and prof.kind == "sfx"

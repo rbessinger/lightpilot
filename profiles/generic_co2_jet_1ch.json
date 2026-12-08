@@ -1,0 +1,2 @@
+{"manufacturer": "Generic", "name": "CO2 jet (DMX or relay)", "mode": "1ch",
+ "channels": [{"role": "co2", "on": 255}]}

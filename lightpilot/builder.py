@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CUSTOM = os.path.join(ROOT, "profiles", "custom")
 
 ROLES = ["red", "green", "blue", "white", "amber", "uv", "lime", "cyan", "dimmer", "dimmer_strobe", "strobe",
-         "pan", "pan_fine", "tilt", "tilt_fine", "zoom", "fog", "haze", "fan", "bubbles", "sparks", "sparks_height",
+         "pan", "pan_fine", "tilt", "tilt_fine", "zoom", "fog", "haze", "fan", "bubbles", "sparks", "sparks_height", "co2",
          "other"]
 KINDS = ["par", "wash", "spot", "beam", "bar", "blinder", "strobe", "laser", "sfx"]
 
@@ -30,6 +30,7 @@ _RULES = [
     (r"warm white|cool white|cold white|\bwhite\b|\bww\b|\bcw\b|^w$", "white"),
     (r"amber|^a$", "amber"), (r"\buv\b|ultra ?violet|^uv$", "uv"), (r"lime", "lime"), (r"cyan", "cyan"),
     (r"zoom", "zoom"),
+    (r"\bco2\b|co₂|cryo|\bjet\b|blast", "co2"),
     (r"haze", "haze"), (r"fog|smoke|output|pump", "fog"), (r"\bfan\b|blower", "fan"),
     (r"bubble", "bubbles"), (r"height", "sparks_height"), (r"spark|fire|ignit", "sparks"),
 ]

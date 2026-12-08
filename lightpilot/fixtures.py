@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 COLOR_ROLES = ("red", "green", "blue", "amber", "white", "uv", "lime", "cyan")
-SFX_ROLES = ("fog", "haze", "fan", "bubbles", "sparks", "sparks_height")
+SFX_ROLES = ("fog", "haze", "fan", "bubbles", "sparks", "sparks_height", "co2")
 
 
 @dataclass
@@ -451,7 +451,7 @@ def _ofl_kind(d, chans):
     has_gobo = any(c.get("type") in ("WheelSlot", "WheelShake", "WheelRotation") and "gobo" in str(c.get("wheel", "")).lower()
                    for c in caps) or any("gobo" in k.lower() for k in d.get("availableChannels", {}))
     has_prism = any(c.get("type") in ("Prism", "PrismRotation") for c in caps)
-    if "Smoke" in cats or "Hazer" in cats or roles & {"fog", "haze"}:
+    if "Smoke" in cats or "Hazer" in cats or roles & {"fog", "haze", "co2"}:
         kind = "sfx"
     elif "Moving Head" in cats or "Scanner" in cats or roles & {"pan", "tilt"}:
         narrow = beam and beam[0] <= 4 and beam[1] <= 12

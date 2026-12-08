@@ -54,7 +54,10 @@ SFX_DEFAULTS = {
     "timer_every": 5.0,        # minutes
     "timer_secs": 4.0,         # seconds
     "fan": None,               # hazer / fan machine speed; None = follow the haze level
+    "co2_secs": 1.0,           # CO2 blast length (burst button, cues, auto on drops)
+    "auto_co2_gap": 45.0,      # auto CO2: at least this many seconds between blasts
 }
+CO2_MAX_HOLD = 5.0             # a held CO2 button cuts out after this long (empties tanks, chills people)
 
 STROBE_RATES = {"1/4": 1, "1/8": 2, "1/16": 4, "1/32": 8}   # flashes per beat when beat-synced
 
@@ -118,7 +121,8 @@ class Engine:
         # effects machines. Cold sparks need ARM then FIRE and never fire from autopilot.
         self.sfx = dict(fog_hold=False, fog_until=0.0, haze=0.0, bubbles=False,
                         sparks_armed_until=0.0, sparks_until=0.0, sparks_hold=False,
-                        sparks_height=0.8, auto_fog=False, last_auto_fog=-999.0, next_timed_fog=0.0)
+                        sparks_height=0.8, auto_fog=False, last_auto_fog=-999.0, next_timed_fog=0.0,
+                        co2_hold=False, co2_hold_since=0.0, co2_until=0.0, auto_co2=False, last_auto_co2=-999.0)
         # effects-machine settings (saved in the show file; see sfx_set)
         self.sfx_cfg = copy.deepcopy(SFX_DEFAULTS)
         self.positions = []          # [{"name", "pan_tilt": {fixture: {"pan", "tilt"}}}]
@@ -217,6 +221,9 @@ class Engine:
             self.history = self.history[-12:]
             if name == "drop":
                 now = time.monotonic()
+                if self.sfx["auto_co2"] and now - self.sfx["last_auto_co2"] > self.sfx_cfg["auto_co2_gap"]:
+                    self.sfx["co2_until"] = max(self.sfx["co2_until"], now + self.sfx_cfg["co2_secs"])
+                    self.sfx["last_auto_co2"] = now
                 if self.sfx["auto_fog"] and now - self.sfx["last_auto_fog"] > self.sfx_cfg["auto_fog_gap"]:
                     self.sfx["fog_until"] = max(self.sfx["fog_until"], now + self.sfx_cfg["auto_fog_secs"])
                     self.sfx["last_auto_fog"] = now
@@ -599,6 +606,8 @@ class Engine:
             self.sfx["haze"] = max(0.0, min(1.0, float(fx["haze"])))
         if "bubbles" in fx:
             self.sfx["bubbles"] = bool(fx["bubbles"])
+        if fx.get("co2"):
+            self.sfx["co2_until"] = max(self.sfx["co2_until"], now + min(3.0, float(fx["co2"])))
         if fx.get("sparks"):
             if self.sparks_armed():
                 self.sfx["sparks_until"] = now + min(5.0, float(fx["sparks"]))
@@ -613,7 +622,8 @@ class Engine:
         """Update effects-machine settings (validated)."""
         c = self.sfx_cfg
         for k, lo, hi in (("fog_level", 0.05, 1.0), ("auto_fog_secs", 0.5, 30), ("auto_fog_gap", 10, 900),
-                          ("timer_every", 0.5, 60), ("timer_secs", 0.5, 30)):
+                          ("timer_every", 0.5, 60), ("timer_secs", 0.5, 30),
+                          ("co2_secs", 0.2, 3.0), ("auto_co2_gap", 15, 900)):
             if k in d and d[k] is not None:
                 c[k] = max(lo, min(hi, float(d[k])))
         if "timer_on" in d:
@@ -633,8 +643,12 @@ class Engine:
         if not armed:
             sx["sparks_hold"] = False
         sparks = armed and (sx["sparks_hold"] or now < sx["sparks_until"]) and not self.ov["blackout"]
+        if sx["co2_hold"] and now - sx["co2_hold_since"] > CO2_MAX_HOLD:
+            sx["co2_hold"] = False
+        co2 = (sx["co2_hold"] or now < sx["co2_until"]) and not self.ov["blackout"]
         b = self.blocked_sfx
         levels = {
+            "co2": 1.0 if co2 else 0.0,
             "fog": self.sfx_cfg["fog_level"] if (sx["fog_hold"] or now < sx["fog_until"]) else 0.0,
             "haze": sx["haze"], "fan": sx["haze"] if self.sfx_cfg["fan"] is None else self.sfx_cfg["fan"],
             "bubbles": 1.0 if sx["bubbles"] else 0.0,
@@ -654,6 +668,7 @@ class Engine:
                 "bubbles": self.sfx["bubbles"], "sparks_armed": self.sparks_armed(),
                 "sparks_armed_left": max(0, int(self.sfx["sparks_armed_until"] - now)),
                 "sparks_firing": lv["sparks"] > 0, "auto_fog": self.sfx["auto_fog"],
+                "co2": lv["co2"] > 0, "auto_co2": self.sfx["auto_co2"],
                 "fan": lv["fan"], "cfg": self.sfx_cfg, "blocked": sorted(self.blocked_sfx),
                 "next_timed_fog": max(0, int(self.sfx["next_timed_fog"] - now)) if self.sfx_cfg["timer_on"] else None,
                 "machines": sorted({r for f in self.sfx_fixtures for r in f.profile.sfx})}
@@ -696,6 +711,18 @@ class Engine:
             if action == "bubbles":
                 self.sfx["bubbles"] = (not self.sfx["bubbles"]) if value == "toggle" else bool(value)
                 return
+            if action == "co2":           # hold: on while held, cut off after CO2_MAX_HOLD
+                on = bool(value)
+                if on and not self.sfx["co2_hold"]:
+                    self.sfx["co2_hold_since"] = now
+                self.sfx["co2_hold"] = on
+                return
+            if action == "co2_burst":
+                self.sfx["co2_until"] = now + max(0.2, min(3.0, float(value or self.sfx_cfg["co2_secs"])))
+                return
+            if action == "auto_co2":
+                self.sfx["auto_co2"] = (not self.sfx["auto_co2"]) if value == "toggle" else bool(value)
+                return
             if action == "auto_fog":
                 self.sfx["auto_fog"] = (not self.sfx["auto_fog"]) if value == "toggle" else bool(value)
                 return
@@ -721,7 +748,7 @@ class Engine:
                 return
             if action in ("stop_sfx", "sfx_stop"):
                 self.sfx.update(fog_hold=False, fog_until=0.0, bubbles=False, sparks_armed_until=0.0,
-                                sparks_until=0.0, sparks_hold=False)
+                                sparks_until=0.0, sparks_hold=False, co2_hold=False, co2_until=0.0, auto_co2=False)
                 return
             if action == "mover_range":
                 self.ov["mover_range"] = max(0.0, min(1.0, float(value)))
@@ -756,7 +783,7 @@ class Engine:
                     self.bump_until.pop(action, None)   # an explicit on/off/toggle overrides a running bump
                 if action == "blackout" and value:
                     # safety: a blackout cancels any cold spark burst instead of pausing it
-                    self.sfx.update(sparks_until=0.0, sparks_hold=False)
+                    self.sfx.update(sparks_until=0.0, sparks_hold=False, co2_hold=False, co2_until=0.0)
             elif action == "master":
                 self.ov["master"] = max(0.0, min(1.0, float(value)))
             elif action == "style" and norm_style(value, None):

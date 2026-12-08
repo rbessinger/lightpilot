@@ -77,6 +77,7 @@
       <label class="toggle"><input type="checkbox" id="vHaze"> Haze</label>
       <label class="toggle"><input type="checkbox" id="vSparks"> Cold sparks</label>
       <label class="toggle"><input type="checkbox" id="vBubbles"> Bubbles</label>
+      <label class="toggle"><input type="checkbox" id="vCo2"> CO2</label>
     </div>
     <p class="help">Untick anything the venue bans (smoke detectors, fire marshal). Those machines then get no signal at all, from any button, cue, timer or Stream Deck.</p>
   </div>
@@ -281,7 +282,7 @@ function renderShows() {
   const v = SH.venue;
   if (document.activeElement !== $('vName')) $('vName').value = v.name;
   if (document.activeElement !== $('vNotes')) $('vNotes').value = v.notes;
-  $('vFog').checked = v.fog; $('vHaze').checked = v.haze; $('vSparks').checked = v.sparks; $('vBubbles').checked = v.bubbles;
+  $('vFog').checked = v.fog; $('vHaze').checked = v.haze; $('vSparks').checked = v.sparks; $('vBubbles').checked = v.bubbles; $('vCo2').checked = v.co2 !== false;
   $('vStrobe').innerHTML = [['', 'No rule'], ['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']].map(([k, t]) => `<button class="${v.strobe === k ? 'on' : ''}" data-vs="${k}">${t}</button>`).join('');
   document.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => venue({ strobe: b.dataset.vs }));
   $('vMax').value = Math.round((v.master_max || 1) * 100); $('vMaxV').textContent = v.master_max ? Math.round(v.master_max * 100) + '%' : 'none';
@@ -292,7 +293,7 @@ async function venue(patch) {
 }
 $('vName').onchange = e => venue({ name: e.target.value });
 $('vNotes').onchange = e => venue({ notes: e.target.value });
-['Fog', 'Haze', 'Sparks', 'Bubbles'].forEach(k => $('v' + k).onchange = e => venue({ [k.toLowerCase()]: e.target.checked }));
+['Fog', 'Haze', 'Sparks', 'Bubbles', 'Co2'].forEach(k => $('v' + k).onchange = e => venue({ [k.toLowerCase()]: e.target.checked }));
 $('vMax').oninput = e => $('vMaxV').textContent = e.target.value + '%';
 $('vMax').onchange = e => venue({ master_max: +e.target.value >= 100 ? null : e.target.value / 100 });
 $('loadShow').onclick = async () => {

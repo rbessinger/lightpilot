@@ -113,7 +113,7 @@ class Show:
         v, s = self.venue(), self.settings
         strobe = max(s["strobe_limit"], v["strobe"] or "full", key=self.STROBE_ORDER.index)
         self.engine.limits.update(strobe=strobe, master_max=min(s["master_max"], v["master_max"] or 1.0))
-        self.engine.blocked_sfx = {m for m in ("fog", "haze", "sparks", "bubbles") if not v[m]}
+        self.engine.blocked_sfx = {m for m in ("fog", "haze", "sparks", "bubbles", "co2") if not v[m]}
 
     def list_shows(self) -> list:
         folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
@@ -481,6 +481,17 @@ def control(show: Show, parts: list, value=None):
         return e.command("bubbles", onoff(e.sfx["bubbles"], arg))
     if head == "autofog":
         return e.command("auto_fog", onoff(e.sfx["auto_fog"], arg))
+    if head == "co2":
+        sub = (str(arg).lower() if arg is not None else "")
+        if sub in ("hold", "press", "release", "on", "off"):
+            v = rest[1] if sub == "hold" and len(rest) > 1 else value
+            on = sub in ("press", "on") or (sub == "hold" and str(v).lower() in ("1", "on", "true"))
+            return e.command("co2", on)
+        if sub in ("burst", "blast", "fire", ""):
+            return e.command("co2_burst", float(rest[1]) if len(rest) > 1 else (float(value) if value else None))
+        if sub == "auto":
+            return e.command("auto_co2", onoff(e.sfx["auto_co2"], rest[1] if len(rest) > 1 else value))
+        raise ValueError("co2: use burst[/<seconds>], press, release, auto/on|off")
     if head == "sparks":
         sub = (str(arg).lower() if arg is not None else "")
         if sub == "arm":
@@ -538,7 +549,7 @@ def status(show: Show) -> dict:
             "blinder": e.ov["blinder"], "strobe": e.ov["strobe"],
             "autopilot": e.ov["autopilot"], "fog": sx["fog"], "haze": round(sx["haze"] * 100),
             "bubbles": sx["bubbles"], "sparks_armed": sx["sparks_armed"], "sparks_armed_left": sx["sparks_armed_left"],
-            "sparks_firing": sx["sparks_firing"], "warning": e.warning,
+            "sparks_firing": sx["sparks_firing"], "co2": sx["co2"], "auto_co2": sx["auto_co2"], "warning": e.warning,
             "cues": [x["name"] for x in e.scenes], "positions": [x["name"] for x in e.positions]}
 
 
@@ -591,7 +602,7 @@ def osc_server(show: Show, port: int):
 
 LOOKS_JSON = json.dumps(lib.catalog()).encode()
 
-VENUE_DEFAULTS = {"name": "", "notes": "", "fog": True, "haze": True, "sparks": True, "bubbles": True,
+VENUE_DEFAULTS = {"name": "", "notes": "", "fog": True, "haze": True, "sparks": True, "bubbles": True, "co2": True,
                   "strobe": "", "master_max": None}
 
 
@@ -600,7 +611,7 @@ def validate_venue(v: dict) -> dict:
     v = v or {}
     out["name"] = str(v.get("name") or "")[:80]
     out["notes"] = str(v.get("notes") or "")[:1000]
-    for k in ("fog", "haze", "sparks", "bubbles"):
+    for k in ("fog", "haze", "sparks", "bubbles", "co2"):
         if k in v:
             out[k] = bool(v[k])
     if v.get("strobe") in ("", "full", "gentle", "off"):
