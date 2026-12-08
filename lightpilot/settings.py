@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "settings.json")
 
 DEFAULTS = {
-    "audio_input": None,        # device name; None = Serato Virtual Audio if present, else the Mac's default input
+    "audio_input": None,        # device name; None = Serato Virtual Audio if present, else the computer's default input
     "gain": 1.0,                # input gain (0.1..4)
     "auto_gain": True,          # bring quiet inputs up automatically (never boosts silence)
     "audio_vibe": True,         # with no song info from Serato, let the music's energy move the vibe

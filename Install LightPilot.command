@@ -57,7 +57,7 @@ if [ "$(uname)" = "Darwin" ]; then
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>LightPilot</string>
   <key>CFBundleDisplayName</key><string>LightPilot</string>
-  <key>CFBundleIdentifier</key><string>com.rossaaronmusic.lightpilot</string>
+  <key>CFBundleIdentifier</key><string>org.lightpilot.app</string>
   <key>CFBundleExecutable</key><string>LightPilot</string>
   <key>CFBundleIconFile</key><string>LightPilot</string>
   <key>CFBundlePackageType</key><string>APPL</string>

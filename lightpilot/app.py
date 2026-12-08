@@ -972,7 +972,14 @@ def serve(show: Show, port: int):
             except Exception as ex:
                 self._json({"error": str(ex)}, 400)
 
-    srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+    for attempt in range(20):            # after an update restart the old copy may still hold the port
+        try:
+            srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+            break
+        except OSError:
+            if attempt == 19:
+                raise
+            time.sleep(0.5)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -1012,6 +1019,7 @@ def main(argv=None):
     p.add_argument("--patch", help="show file listing your fixtures (default: shows/my_show.json, created on first run)")
     p.add_argument("--output", default="auto", help="auto (USB interface if plugged in, else preview) | usb | enttec | opendmx | artnet | sim")
     p.add_argument("--open", action="store_true", help="open the start page in the browser")
+    p.add_argument("--log", default=None, help="write output to this file (the background app on Windows uses it)")
     p.add_argument("--port", help="serial port for USB DMX (auto-detected if omitted)")
     p.add_argument("--artnet-target", default="2.255.255.255")
     p.add_argument("--input", help="audio input device name or index (default system input)")
@@ -1021,6 +1029,23 @@ def main(argv=None):
     p.add_argument("--osc-port", type=int, default=9000, help="OSC control port (Companion, QLab, TouchOSC)")
     p.add_argument("--list-inputs", action="store_true")
     a = p.parse_args(argv)
+    if a.open:
+        # already running (opened twice from the dock, Start menu or desktop): just show it
+        try:
+            import urllib.request
+            urllib.request.urlopen(f"http://127.0.0.1:{a.web_port}/api/status", timeout=1).read()
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{a.web_port}/start")
+            return
+        except Exception:
+            pass
+    if a.log or sys.stdout is None:
+        path = a.log or os.path.join(ROOT, "logs", "lightpilot.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path) and os.path.getsize(path) > 5_000_000:
+            os.replace(path, path + ".1")
+        fh = open(path, "a", buffering=1, encoding="utf-8")
+        sys.stdout = sys.stderr = fh
     try:   # write the log as it happens (LightPilot.app sends output to logs/lightpilot.log)
         sys.stdout.reconfigure(line_buffering=True)
         sys.stderr.reconfigure(line_buffering=True)
@@ -1109,7 +1134,7 @@ def main(argv=None):
         if show.serato.start():
             print("Serato: following the history log for what's playing")
         else:
-            print("Serato: no history folder on this Mac (Serato not installed here), skipping")
+            print("Serato: no history folder on this computer (Serato not installed here), skipping")
     if a.open:
         import webbrowser
         webbrowser.open(f"http://127.0.0.1:{a.web_port}/start")

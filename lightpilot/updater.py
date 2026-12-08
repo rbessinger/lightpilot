@@ -24,8 +24,13 @@ _status = {"checked": 0.0, "available": False, "behind": 0, "remote_version": No
            "error": None, "busy": False}
 
 
+WIN = os.name == "nt"
+
+
 def _git_bin():
-    for c in (shutil.which("git"), "/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"):
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    for c in (shutil.which("git"), "/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git",
+              os.path.join(pf, "Git", "cmd", "git.exe")):
         if c and os.path.exists(c):
             return c
     return None
@@ -33,7 +38,8 @@ def _git_bin():
 
 def _uv_bin():
     home = os.path.expanduser("~")
-    for c in (shutil.which("uv"), "/opt/homebrew/bin/uv", f"{home}/.local/bin/uv", "/usr/local/bin/uv"):
+    for c in (shutil.which("uv"), "/opt/homebrew/bin/uv", f"{home}/.local/bin/uv", "/usr/local/bin/uv",
+              os.path.join(home, ".local", "bin", "uv.exe"), os.path.join(home, ".cargo", "bin", "uv.exe")):
         if c and os.path.exists(c):
             return c
     return None
@@ -42,7 +48,8 @@ def _uv_bin():
 def _env():
     env = dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"           # never hang waiting for a password
-    env["PATH"] = ":".join(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", env.get("PATH", "")])
+    if not WIN:
+        env["PATH"] = os.pathsep.join(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", env.get("PATH", "")])
     return env
 
 
@@ -89,16 +96,26 @@ def check(timeout=8) -> dict:
     return status()
 
 
+def _py():
+    """The console Python (pythonw on Windows has no output to check)."""
+    exe = sys.executable
+    if WIN and os.path.basename(exe).lower() == "pythonw.exe":
+        alt = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.exists(alt):
+            return alt
+    return exe
+
+
 def _install_requirements():
     uv = _uv_bin()
     req = os.path.join(ROOT, "requirements.txt")
     if uv:
-        subprocess.run([uv, "pip", "install", "--quiet", "--python", sys.executable, "-r", req],
+        subprocess.run([uv, "pip", "install", "--quiet", "--python", _py(), "-r", req],
                        cwd=ROOT, timeout=300, env=_env(), check=True)
 
 
 def _self_test():
-    r = subprocess.run([sys.executable, "-c", "import lightpilot.app, lightpilot.library; print('ok')"],
+    r = subprocess.run([_py(), "-c", "import lightpilot.app, lightpilot.library; print('ok')"],
                        cwd=ROOT, capture_output=True, text=True, timeout=60)
     if r.returncode != 0 or "ok" not in r.stdout:
         raise RuntimeError("the new version failed its self-test: " + (r.stderr.strip().splitlines() or ["?"])[-1])
@@ -147,4 +164,9 @@ def rollback() -> dict:
 def restart():
     """Replace this process with a fresh LightPilot (same arguments, minus --open)."""
     args = [a for a in sys.argv[1:] if a != "--open"]
+    if WIN:
+        # Windows has no real exec: start the new copy (it waits for the port) and leave
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen([sys.executable, "-m", "lightpilot", *args], cwd=ROOT, creationflags=flags, close_fds=True)
+        os._exit(0)
     os.execv(sys.executable, [sys.executable, "-m", "lightpilot", *args])

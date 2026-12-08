@@ -53,7 +53,7 @@
 </head>
 <body>
 <div class="top"><h1>SETTINGS</h1><span id="lpnav"></span></div>
-<p class="help">These apply to every show and are saved on this Mac. Changes take effect right away.</p>
+<p class="help">These apply to every show and are saved on this computer. Changes take effect right away.</p>
 
 <h2>Show and venue</h2>
 <div class="card">
@@ -98,7 +98,7 @@
   <div class="field">
     <label>Input <span id="inNow"></span></label>
     <select id="input"></select>
-    <p class="help">Automatic uses Serato's virtual audio when Serato shares it (Setup, Audio, "Make Audio Output Available to Other Applications"), otherwise the Mac's default input. For CDJs or a mixer, pick your audio interface.</p>
+    <p class="help">Automatic uses Serato's virtual audio when Serato shares it (Setup, Audio, "Make Audio Output Available to Other Applications"), otherwise the computer's default input. For CDJs or a mixer, pick your audio interface.</p>
   </div>
   <div class="field">
     <label>Level <span><b id="db">–</b> dB · <b id="bpm">–</b> BPM</span></label>
@@ -122,7 +122,7 @@
 <h2>Serato</h2>
 <div class="card">
   <label class="toggle"><input type="checkbox" id="ser"> Follow what's playing in Serato</label>
-  <p class="help">Reads Serato's history log on this Mac (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
+  <p class="help">Reads Serato's history log on this computer (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
   <label class="toggle" style="margin-top:10px"><input type="checkbox" id="gvib"> Let each song's genre move the vibe</label>
   <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (an Opener set never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
   <label class="toggle" style="margin-top:10px"><input type="checkbox" id="avib"> No song info? Let the music's energy move the vibe</label>
@@ -304,7 +304,7 @@ async function meter() {
     $('agcV').textContent = au.agc ? '+' + Math.round(20 * Math.log10(Math.max(1, au.agc))) + ' dB' : '–';
     $('lockV').textContent = Math.round((au.kick_lock || 0) * 100) + '%';
     $('enV').textContent = Math.round((au.energy || 0) * 100) + '%'; $('moodV').textContent = au.mood || '–';
-    $('serNow').innerHTML = s.now_playing ? `Now playing: <b>${s.now_playing.artist || ''} - ${s.now_playing.title || ''}</b> (${s.now_playing.genre || 'no genre'}, ${s.now_playing.bpm || '?'} BPM)` : 'No track from Serato yet (Serato runs on this Mac and a track is playing).';
+    $('serNow').innerHTML = s.now_playing ? `Now playing: <b>${s.now_playing.artist || ''} - ${s.now_playing.title || ''}</b> (${s.now_playing.genre || 'no genre'}, ${s.now_playing.bpm || '?'} BPM)` : 'No track from Serato yet (Serato runs on this computer and a track is playing).';
     $('hist').innerHTML = s.history.slice().reverse().map(h => `${h[0]}s · ${h[1]}`).join('<br>') || '–';
   } catch (e) {}
   try {
