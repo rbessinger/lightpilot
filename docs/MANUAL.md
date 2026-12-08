@@ -80,7 +80,7 @@ The **view menu** at the top right of every page switches between:
 | Controller | Running the show (phone, tablet or laptop) |
 | Previs only | The 3D stage full screen, for a second screen or a client |
 | Run of show (MC) | A simple GO / Back page for an MC or planner |
-| MIDI and Stream Deck | Map a MIDI controller and lay out a Stream Deck ([Controllers](CONTROLLERS.md)) |
+| MIDI and Stream Deck | Map a MIDI controller, lay out a Stream Deck, and download the Companion module ([Controllers](CONTROLLERS.md)) |
 | Settings | Global settings |
 | Start page | QR code, updates, stop |
 
@@ -311,7 +311,7 @@ Settings apply to every show and are saved on the computer running LightPilot.
   - the interface in use and **Reconnect DMX**;
   - **USB interface type:** Automatic / Pro / Open / uDMX, with what's plugged in now;
   - per-universe routes (USB, Art-Net or sACN), see [Hardware](HARDWARE.md).
-- **Phones, tablets and other people:** the address to open, connected devices, the control PIN and MC PIN, and the Companion/OSC addresses.
+- **Phones, tablets and other people:** the address to open, connected devices, the control PIN and MC PIN, and the Companion/OSC addresses. For a Stream Deck, the easiest route is the **Companion module** (see the [README](../README.md#stream-deck-in-two-minutes-companion-module) or [Controllers](CONTROLLERS.md)).
 - **Software:** your version, and automatic updates on/off.
 - **Recent sections:** the last song sections detected, useful for checking it hears your music right.
 

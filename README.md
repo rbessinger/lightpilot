@@ -24,7 +24,7 @@ LightPilot listens to the music. It finds the beat and the song sections: intro,
 - **About 200 real fixtures** from the Open Fixture Library, plus GDTF files and a builder that reads a fixture manual's channel list.
 - **Moving heads:** pan/tilt limits, hung and reversed mounting, and zoom that breathes with the phrase. Focus, gobos (rotating and shaking) and prism all follow the music.
 - **Effects machines:** fog (blast thickness, timer, auto on drops), haze and fan, bubbles, armed cold sparks, and CO2 (with a hold cutoff). Per-venue rules can block any of them.
-- **Control from anything:** MIDI pads and faders (with MIDI learn), Stream Deck through Bitfocus Companion, OSC, and plain HTTP.
+- **Control from anything:** MIDI pads and faders (with MIDI learn), Stream Deck through our **Bitfocus Companion module** (ready-made buttons with live feedback), OSC, and plain HTTP.
 - **Works with Serato's audio out**, an audio interface, or the computer's microphone.
 - **Updates itself** at launch, with one-click undo.
 
@@ -74,6 +74,34 @@ For USB DMX on Linux, add yourself to the `dialout` group. **Try it with no ligh
 3. Open **Rig Studio** (the view menu, top right). Use **Add** to put your fixtures in, **Patch** to check addresses, then **Save & apply**.
 4. Play music and pick a vibe. Autopilot does the rest. Your performance buttons and cues are always on top.
 
+## Stream Deck in two minutes (Companion module)
+
+LightPilot comes with its own module for [Bitfocus Companion](https://bitfocus.io/companion) (free), so a Stream Deck gets ready-made buttons that light up with what's happening. There are no addresses to type.
+
+1. **Get the module.** In LightPilot, open the view menu and choose **MIDI and Stream Deck**. On the **Stream Deck** tab, click **Download the LightPilot module** (`lightpilot-companion.tgz`). It's also in this repo at [`lightpilot/static/companion/`](lightpilot/static/companion/).
+2. **Import it.** In Companion 4.x (3.5 and later also work), open **Modules**, choose **Import module package**, and pick the file.
+3. **Connect it.** Open **Connections**, add **LightPilot**, and enter:
+   - the LightPilot computer's IP, or `127.0.0.1` if Companion runs on the same computer;
+   - port `8080`;
+   - your control PIN, if you set one.
+4. **Add buttons.** Open **Presets**, then **LightPilot**, and drag buttons onto your Stream Deck pages:
+
+| Category | Buttons |
+| --- | --- |
+| Show | GO (shows the next cue's name), Back, Back to party, Next look, Autopilot, Stop FX, a section and BPM display |
+| Performance | Blinder, Strobe, Blackout. Press and release are already set up, so they follow the Flash / Toggle / Bump setting from the controller's Button settings. |
+| Vibe | Intro, Opener, Club, Rave, Sicko Mode, Auto. The active vibe lights up. |
+| Effects | Fog 3 s, fog hold, auto fog, haze 0 / 40 / 80 %, bubbles, CO2 blast, CO2 hold |
+| Cold sparks | Arm (shows the countdown), Disarm, Fire hold, Fire 3 s |
+| Master | 100 %, 50 %, 0 % |
+| Cues and positions | One button per cue and per mover position in the loaded show. The playing cue is green and the next one is highlighted. |
+
+The module also has actions for everything else, including cue by name, manual color, color harmony, fan speed, sparks height, and a custom command. You can put variables in any button's text: `$(lightpilot:next_cue)`, `$(lightpilot:bpm)`, `$(lightpilot:section)`, `$(lightpilot:vibe)`, `$(lightpilot:sparks_armed_left)` and more.
+
+No Companion? The same page lays out a Stream Deck and gives you each key's address for the Stream Deck app's own **Website** action. Details and the full command list are in **[Controllers](docs/CONTROLLERS.md)**. The module's source is in [`companion-module/`](companion-module/).
+
+## More
+
 The full walkthrough is in the **[user manual](docs/MANUAL.md)**. MIDI, Stream Deck, OSC and other controllers are in **[Controllers](docs/CONTROLLERS.md)**.
 
 ## Documentation
@@ -81,7 +109,7 @@ The full walkthrough is in the **[user manual](docs/MANUAL.md)**. MIDI, Stream D
 | | |
 | --- | --- |
 | [User manual](docs/MANUAL.md) | Every page and button, rigs, cues, venues, effects safety, multiple devices, troubleshooting |
-| [Controllers](docs/CONTROLLERS.md) | MIDI learn, Stream Deck and Companion, OSC, TouchOSC, QLab, the HTTP command list |
+| [Controllers](docs/CONTROLLERS.md) | MIDI learn, the Stream Deck / Companion module, OSC, TouchOSC, QLab, the HTTP command list |
 | [Hardware](docs/HARDWARE.md) | Which DMX interfaces, nodes and audio sources work |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Contributing](CONTRIBUTING.md) | Running the tests, project layout, sending changes |
