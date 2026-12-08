@@ -38,6 +38,8 @@ class Analyzer:
         self.flux_hist = collections.deque([0.0] * int(self.fps * 1.5), maxlen=int(self.fps * 1.5))
         self.kicks = collections.deque(maxlen=64)
         self.last_kick = -10.0
+        self.kick_ref = 0.0
+        self.held_bpm, self.held_at = None, -999.0
         # loudness tracking
         self.ref = 1e-3                    # slow peak follower for auto-gain
         self.level = 0.0                   # 0..1 normalised loudness
@@ -140,10 +142,15 @@ class Analyzer:
         thr = med + 3.0 * float(np.median(np.abs(hist - med))) + 0.5
         self.flux_hist.append(flux_low)
         self.low_peak = max(low, getattr(self, "low_peak", 1e-9) * (1 - 1 / (self.fps * 4)))
-        sub_heavy = low > 0.2 * self.low_peak and low > 0.3 * mid
+        # remember how big the real kicks were, fading over about a minute, so a snare roll in a
+        # kickless build (some low end, but far less than the kick had) isn't taken for the kick
+        self.kick_ref *= 1 - 1 / (self.fps * 60)
+        sub_heavy = (low > 0.2 * self.low_peak and low > 0.3 * mid
+                     and low > 0.12 * self.kick_ref and (low > 0.6 * mid or low > 0.35 * self.kick_ref))
         if flux_low > thr and sub_heavy and (self.t - self.last_kick) > 0.25 and self.rms_db > self.gate_db + 2:
             self.last_kick = self.t
             self.kicks.append(self.t)
+            self.kick_ref = max(low, self.kick_ref * 0.9 + low * 0.1)
             self._phase_correct(self.t)
 
         if self.t - self.last_tempo_calc > 1.0:
@@ -232,6 +239,13 @@ class Analyzer:
                 bpm = near
             elif conf < 0.4:
                 bpm, conf = hint, max(conf, 0.3)
+        # hold the tempo through breakdowns: with no kick drum the estimate wanders (pads, risers,
+        # snare rolls), and the beat count has to survive the breakdown to land the drop
+        if self.kick_present() and self.bpm_conf > 0.2:
+            self.held_bpm, self.held_at = self.bpm, self.t
+        elif self.held_bpm and not self.kick_present() and self.t - self.held_at < 90:
+            if abs(bpm - self.held_bpm) / self.held_bpm > 0.02:
+                return
         if abs(bpm - self.bpm) / self.bpm < 0.04:
             self.bpm += (bpm - self.bpm) * 0.3
         elif conf > 0.25:
@@ -281,6 +295,7 @@ class Analyzer:
             "low_short": self.low_short, "low_long": self.low_long,
             "silent_for": self.t - self.silent_since, "kick_present": self.kick_present(),
             "since_kick": self.t - self.last_kick, "bpm": self.tempo(),
+            "last_kick_beat": self.beat_position() - (self.t - self.last_kick) / max(1e-3, self.period),
             "bpm_conf": self.bpm_conf, "beat": self.beat_position(), "rms_db": self.rms_db,
             "link": bool(self.link is not None and self.link.active()),
             "agc": self.agc if self.auto_gain else 1.0, "kick_lock": self.kick_lock(),

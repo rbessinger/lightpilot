@@ -2,6 +2,9 @@
 
 ## 0.7 (public beta)
 
+- **Predict drops (beta, off by default):** counts bars on the beat grid and lands the drop look on the beat the drop hits, with an optional half-beat blackout or white lift just before. On the synthetic test bench (18 drops at 124, 128 and 140 BPM) it found 18 of 18 with a median error of 1 ms, against about 0.9 s late when reacting. A build that doesn't drop falls back within two beats. `python tests/drop_benchmark.py` reruns the measurement.
+- **Steadier beat grid through breakdowns:** the tempo is held while the kick is out, so the beat count survives to the drop, and snare rolls in a build are no longer mistaken for the kick drum. Fewer false drops, with prediction on or off.
+
 - **Plot and patch (print / PDF):** light plot from above, patch list with optional DIP switch patterns, DMX address maps, channel charts per fixture model, and cues. It's in the Patch tab and the view menu.
 - **Bitfocus Companion module:** import `lightpilot-companion.tgz` (Modules, Import module package) for ready-made Stream Deck buttons with live feedback, a button per cue and position, and variables. The source is in `companion-module/`.
 - **Serato history following switched off** (it slowed some DJ laptops during a set). LightPilot runs from Serato's audio out, and auto vibe goes by the music's energy.

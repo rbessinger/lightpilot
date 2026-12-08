@@ -154,6 +154,7 @@ class Engine:
         self.style = norm_style(style)
         self.section = "silence"
         self.section_since = 0.0
+        self.music_since = 0.0
         self.section_beat = 0.0
         self.palette = "sunset"
         self.palette_lock = None
@@ -188,6 +189,15 @@ class Engine:
         self.programmer = {}         # live edits from Rig Studio: {fixture_name: {"color", "intensity"}}
         self.prev_t = 0.0
         self.history = []            # recent section changes for the UI
+        # drop prediction on the phrase grid (off by default; see _predict)
+        self.predict_drops = False
+        self.pre_drop = "none"        # none / blackout / lift, in the last half beat before a predicted drop
+        self.phrase_anchor = None     # beat where the current breakdown (or kick run) started
+        self.kick_run_start = None
+        self.build_beat = None
+        self.drop_plan = None         # {"beat": predicted drop beat, "fired": bool}
+        self.drop_eta = None          # beats until the predicted drop, for the UI
+        self._had_kick = False
 
     # ---------------------------------------------------------------- safety limits
     def style_now(self):
@@ -233,6 +243,8 @@ class Engine:
 
     # ---------------------------------------------------------------- sections
     def _set_section(self, name, a):
+        if name in ("silence", "ambient") or self.section in ("silence", "ambient"):
+            self.music_since = a["t"]
         if name != self.section:
             self.section = name
             self.section_since = a["t"]
@@ -277,7 +289,7 @@ class Engine:
                 return self._set_section("drop", a)
             if s in ("silence", "ambient"):
                 return self._set_section("groove", a)
-            if s == "groove" and rising and in_section > 8:
+            if s == "groove" and rising and in_section > 8 and t - self.music_since > 20:
                 return self._set_section("build", a)
             if s == "build" and (in_section > 20 or not rising and beats_in > 16):
                 return self._set_section("groove", a)
@@ -293,6 +305,88 @@ class Engine:
             return self._set_section("breakdown", a)
         if s == "silence":
             return self._set_section("ambient", a)
+
+    # ---------------------------------------------------------------- drop prediction
+    PHRASE = 16          # beats in 4 bars: builds and breakdowns come in multiples of this
+
+    def _snap(self, beat, origin):
+        """Round a beat down to the 4-bar grid that starts at origin."""
+        return origin + self.PHRASE * math.floor((beat - origin) / self.PHRASE + 0.25)
+
+    def _predict(self, a):
+        """Phrase-grid drop prediction. Dance music drops land on a phrase boundary, so once a
+        build is running we work out which boundary and switch to the drop look exactly on that
+        beat, instead of waiting a beat or two to hear the kick come back.
+
+        Costs a few comparisons per frame. Returns True when it handled this frame's section."""
+        beat = a["beat"]
+        lkb = a.get("last_kick_beat", beat - a["since_kick"] * a["bpm"] / 60)
+        kick_now = a["kick_present"]
+        # where phrases start: the first kick of a run (it takes 3 kicks to be sure), and the
+        # beat after the last kick when the kick drum stops
+        if kick_now and not self._had_kick:
+            self.kick_run_start = round(lkb) - 2
+        if not kick_now and self._had_kick:
+            self.phrase_anchor = round(lkb) + 1
+            if self.section == "build" and not self.drop_plan:
+                self._set_section("breakdown", a)     # the kick stopped: that was a breakdown, not a build
+                self.build_beat = None
+        self._had_kick = kick_now
+        s = self.section
+        if s == "build" and self.build_beat is None:
+            self.build_beat = beat
+        if s != "build" and not (self.drop_plan and not self.drop_plan["fired"]):
+            self.build_beat = None
+        plan = self.drop_plan
+
+        # a fired prediction: keep it if the kick came back, otherwise fall back quietly
+        if plan and plan["fired"]:
+            if beat >= plan["beat"] + 2:
+                self.drop_plan = None
+                if lkb < plan["beat"] - 0.3 and a["since_kick"] > 0.4:
+                    self.phrase_anchor = plan["beat"]
+                    self.build_beat = None
+                    self._set_section("breakdown", a)
+                    return True
+            return s == "drop"
+
+        # make a plan once a build has run for 2 bars
+        # (a build over a running kick is left to the reactive detector: the kick never stops, so
+        # the bass coming back is heard within a few frames, and guessing there caused false drops)
+        if plan is None and s == "build" and self.build_beat is not None and a["silent_for"] < 1 and not kick_now:
+            kick_build = False
+            origin = self.kick_run_start if kick_build else self.phrase_anchor
+            if origin is not None and beat - self.build_beat >= (16 if kick_build else 8):
+                start = self._snap(self.build_beat, origin)
+                if kick_build:
+                    # build over a running kick: drop on the next 8-bar line
+                    target = origin + 32 * math.ceil((start + 8 - origin) / 32)
+                else:
+                    # build is usually as long as the breakdown before it, at most 8 bars
+                    target = start + max(self.PHRASE, min(32, start - origin))
+                if target > beat:
+                    self.drop_plan = plan = {"beat": target, "fired": False}
+        if plan and not plan["fired"]:
+            self.drop_eta = plan["beat"] - beat
+            if s not in ("build", "breakdown") or self.drop_eta < -1:
+                self.drop_plan, self.drop_eta = None, None
+                return False
+            if self.drop_eta <= 0:
+                plan["fired"] = True
+                self.drop_eta = None
+                self._set_section("drop", a)
+                self.section_beat = plan["beat"]
+                return True
+            return s == "build" and a["silent_for"] < 2.0   # hold the build until the drop
+        self.drop_eta = None
+        return False
+
+    def pre_drop_level(self, beat):
+        """Intensity multiplier for the last half beat before a predicted drop."""
+        if self.pre_drop == "none" or not self.drop_plan or self.drop_plan["fired"]:
+            return None
+        eta = self.drop_plan["beat"] - beat
+        return eta if 0 < eta <= 0.5 else None
 
     def _new_palette(self, a, force=False):
         if self.palette_lock:
@@ -403,7 +497,10 @@ class Engine:
         st = self.style_now()
         self.last_beat = a["beat"]
         if self.ov["autopilot"]:
-            self._decide(a)
+            if self.predict_drops and self._predict(a):
+                pass
+            else:
+                self._decide(a)
         beat = a["beat"]
         if self.ov["autopilot"] and self.section in ("groove",):
             if int(beat) - self.last_effect_change >= 16:
@@ -608,6 +705,15 @@ class Engine:
                                       "mask": modes,
                                       "colors": ["#%02x%02x%02x" % tuple(int(max(0, min(1, c)) * 255) for c in L.rgb)
                                                  for L in looks]}
+        # the half beat before a predicted drop: a short blackout (or a white lift), then the slam
+        if self.ov["autopilot"] and self.pre_drop_level(a["beat"]) is not None:
+            for i, L in enumerate(looks):
+                if fxr[i].get("blackout") == "ignore":
+                    continue
+                if self.pre_drop == "blackout":
+                    L.intensity, L.strobe = 0.0, 0.0
+                else:
+                    L.rgb, L.intensity = tuple(c + (1 - c) * 0.8 for c in L.rgb), 1.0
         # blackout, with an optional fade time
         dt, self._bo_t = now - self._bo_t, now
         target = 1.0 if self.ov["blackout"] else 0.0

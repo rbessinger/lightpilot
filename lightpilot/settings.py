@@ -14,7 +14,9 @@ PATH = os.path.join(ROOT, "settings.json")
 DEFAULTS = {
     "audio_input": None,        # device name; None = Serato Virtual Audio if present, else the computer's default input
     "gain": 1.0,                # input gain (0.1..4)
-    "auto_gain": True,          # bring quiet inputs up automatically (never boosts silence)
+    "auto_gain": True,
+    "predict_drops": False,     # beta: hit drops on the phrase grid instead of reacting to them
+    "pre_drop": "none",         # none / blackout / lift in the half beat before a predicted drop          # bring quiet inputs up automatically (never boosts silence)
     "audio_vibe": True,         # with no song info from Serato, let the music's energy move the vibe
     "gate_db": -52.0,           # silence threshold in dBFS (-70 quiet room .. -30 loud room with a mic)
     "default_style": "club",    # vibe at startup
@@ -37,7 +39,8 @@ DECK_MODELS = {"mini": 6, "mk2": 15, "plus": 8, "neo": 8, "xl": 32, "pedal": 3}
 # Reading Serato's history while a set plays was too heavy on some DJ laptops. Off until it's
 # reworked; LightPilot uses Serato's audio output instead (beat, energy and auto vibe from the sound).
 SERATO_FOLLOW = False
-CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx")}
+CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx"),
+           "pre_drop": ("none", "blackout", "lift")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
 
 
@@ -69,7 +72,7 @@ def validate(s: dict) -> dict:
             out[k] = str(v) if v not in (None, "", "auto") else None
         elif k == "serato":
             out[k] = bool(v) and SERATO_FOLLOW
-        elif k in ("auto_update", "genre_vibe", "auto_gain", "audio_vibe"):
+        elif k in ("auto_update", "genre_vibe", "auto_gain", "audio_vibe", "predict_drops"):
             out[k] = bool(v)
         elif k in ("pin", "mc_pin"):
             v = "".join(ch for ch in str(v or "") if ch.isdigit())[:8]

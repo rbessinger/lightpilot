@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import socket
 import struct
@@ -82,6 +83,8 @@ class Show:
         self.settings = s
         self.analyzer.gain = s["gain"]
         self.analyzer.auto_gain = bool(s.get("auto_gain", True))
+        self.engine.predict_drops = bool(s.get("predict_drops", False))
+        self.engine.pre_drop = s.get("pre_drop", "none")
         self.analyzer.gate_db = s["gate_db"]
         self.apply_limits()
         self.engine.ov["mover_range"] = s["mover_range"]
@@ -465,7 +468,7 @@ class Show:
             "identify": e.ov.get("identify"), "programmer": e.programmer,
             "positions": [x["name"] for x in e.positions], "position": e.ov.get("position"),
             "cue_index": e.cue_index, "sfx": e.sfx_status(), "warning": e.warning,
-            "cells": cells, "section": e.section, "effect": e.effect, "palette": e.palette,
+            "cells": cells, "section": e.section, "drop_eta": None if e.drop_eta is None else round(e.drop_eta, 2), "effect": e.effect, "palette": e.palette,
             "palette_lock": e.palette_lock, "effect_lock": e.effect_lock, "style": e.style,
             "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
@@ -603,6 +606,7 @@ def status(show: Show) -> dict:
     e, s = show.engine, getattr(show, "snap", {})
     sx = e.sfx_status()
     return {"section": e.section if e.ov["autopilot"] else "manual", "bpm": round(s.get("bpm", 0)),
+            "drop_in_beats": None if e.drop_eta is None else max(0, int(math.ceil(e.drop_eta))),
             "cue": e.ov["scene"] or "", "next_cue": (e.scenes[(e.cue_index + 1) % len(e.scenes)]["name"] if e.scenes else ""),
             "position": e.ov["position"] or "", "style": e.style, "blackout": e.ov["blackout"],
             "blinder": e.ov["blinder"], "strobe": e.ov["strobe"],

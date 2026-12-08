@@ -114,6 +114,12 @@
     <div class="meter"><i id="lvl"></i></div>
     <p class="help">Auto-gain <b id="agcV">–</b> · Kick lock <b id="lockV">–</b> · Energy <b id="enV">–</b> (<span id="moodV">–</span>)</p>
   </div>
+  <label class="toggle"><input type="checkbox" id="pdrop"> Predict drops (beta)</label>
+  <p class="help">Counts bars and lands the drop look on the beat the drop hits, instead of a beat or so after. If a build doesn't drop, it falls back within two beats. Uses almost no CPU.</p>
+  <div class="field">
+    <label>Just before a predicted drop</label>
+    <select id="pre"><option value="none">Nothing</option><option value="blackout">Half-beat blackout</option><option value="lift">Half-beat white lift</option></select>
+  </div>
   <label class="toggle"><input type="checkbox" id="agc"> Auto-gain</label>
   <p class="help">Brings a quiet feed (a microphone across the room, a low line level) up to a steady working level so the kick drum is found the same way everywhere. It never boosts silence or room noise. Input gain below still applies on top.</p>
   <div class="field">
@@ -248,7 +254,7 @@ function render() {
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
   if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }
   $('auto').checked = s.auto_update;
-  renderPins(); $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+  renderPins(); $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('pdrop').checked = !!s.predict_drops; $('pre').value = s.pre_drop || 'none'; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
 $('input').onchange = e => save({ audio_input: e.target.value || null });
 $('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
@@ -262,6 +268,8 @@ $('mv').onchange = e => save({ mover_range: e.target.value / 100 });
 $('auto').onchange = e => save({ auto_update: e.target.checked });
 $('gvib').onchange = e => save({ genre_vibe: e.target.checked });
 $('agc').onchange = e => save({ auto_gain: e.target.checked });
+$('pdrop').onchange = e => save({ predict_drops: e.target.checked });
+$('pre').onchange = e => save({ pre_drop: e.target.value });
 async function setPin(key, val) {
   await save({ [key]: val });
   if (key === 'pin' && val) await fetch('/api/login', {method:'POST', body: JSON.stringify({pin: val})});   // keep this device signed in

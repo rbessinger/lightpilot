@@ -546,7 +546,7 @@ async function poll() {
     if (!built) build(S);
     S._at = performance.now();
     if (!(S.fx_view && S.fx_view.strobe)) S.cells.forEach((c, i) => paintLamp(i, c, S.fx_view && S.fx_view.blinder ? 40 : 22));
-    $('sec').textContent = S.ov.autopilot ? S.section : 'manual';
+    $('sec').textContent = !S.ov.autopilot ? 'manual' : (S.drop_eta != null ? 'drop in ' + Math.max(1, Math.ceil(S.drop_eta)) : S.section);
     $('bpm').textContent = Math.round(S.bpm) + (S.link ? ' L' : '');
     const kl = (S.audio || {}).kick_lock || 0;
     $('bpmL').className = kl >= 0.6 ? 'lock' : kl > 0 ? 'finding' : '';
