@@ -141,6 +141,7 @@ class Engine:
                        scene=None, identify=None, position=None, mover_range=0.6)
         self.perf = copy.deepcopy(PERF_DEFAULTS)
         self.limits = {"strobe": "full", "master_max": 1.0}   # from Settings
+        self.blocked_sfx = set()     # machines this venue doesn't allow (fog, haze, sparks, bubbles)
         self.bump_until = {}         # perf button -> monotonic time its bump ends
         self.fx_view = {"blinder": False, "strobe": None}
         self.bo_level = 0.0          # 0 = lights up, 1 = fully blacked out (fades with perf.blackout.fade)
@@ -602,13 +603,19 @@ class Engine:
         if not armed:
             sx["sparks_hold"] = False
         sparks = armed and (sx["sparks_hold"] or now < sx["sparks_until"]) and not self.ov["blackout"]
-        return {
+        b = self.blocked_sfx
+        levels = {
             "fog": self.sfx_cfg["fog_level"] if (sx["fog_hold"] or now < sx["fog_until"]) else 0.0,
             "haze": sx["haze"], "fan": sx["haze"] if self.sfx_cfg["fan"] is None else self.sfx_cfg["fan"],
             "bubbles": 1.0 if sx["bubbles"] else 0.0,
             "sparks": 1.0 if sparks else 0.0,
             "sparks_height": sx["sparks_height"],
         }
+        for m in b:                  # the venue said no: the machine never gets a signal
+            levels[m] = 0.0
+            if m == "haze":
+                levels["fan"] = 0.0
+        return levels
 
     def sfx_status(self) -> dict:
         now = time.monotonic()
@@ -617,7 +624,7 @@ class Engine:
                 "bubbles": self.sfx["bubbles"], "sparks_armed": self.sparks_armed(),
                 "sparks_armed_left": max(0, int(self.sfx["sparks_armed_until"] - now)),
                 "sparks_firing": lv["sparks"] > 0, "auto_fog": self.sfx["auto_fog"],
-                "fan": lv["fan"], "cfg": self.sfx_cfg,
+                "fan": lv["fan"], "cfg": self.sfx_cfg, "blocked": sorted(self.blocked_sfx),
                 "next_timed_fog": max(0, int(self.sfx["next_timed_fog"] - now)) if self.sfx_cfg["timer_on"] else None,
                 "machines": sorted({r for f in self.sfx_fixtures for r in f.profile.sfx})}
 

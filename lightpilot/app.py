@@ -25,9 +25,13 @@ from . import library as lib
 from . import updater
 from . import settings as settings_mod
 from . import serato
-from .engine import Engine, PALETTES, STYLES
+from . import builder
+from .midi import Midi
+from .engine import Engine, PALETTES, STYLES, PERF_DEFAULTS, SFX_DEFAULTS
+import copy
+import re
 from .fixtures import load_patch, fixtures_from_dict, scan_library
-from .output import build_frames, make_output
+from .output import build_frames, make_output, Router
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -63,6 +67,8 @@ class Show:
         self.web_port = 8080
         self.stream = None
         self.raw = {}                 # channel tester: {(universe, 0-based address): value}
+        self.usb_output = output      # the USB interface (or preview), even when universes are routed elsewhere
+        self.midi = Midi(self)
         self.now = None               # the track on air in Serato
         self.song_cues_fired = set()
 
@@ -74,8 +80,14 @@ class Show:
         self.settings = s
         self.analyzer.gain = s["gain"]
         self.analyzer.gate_db = s["gate_db"]
-        self.engine.limits.update(strobe=s["strobe_limit"], master_max=s["master_max"])
+        self.apply_limits()
         self.engine.ov["mover_range"] = s["mover_range"]
+        if s.get("routes") != old.get("routes", {}):
+            self.set_routes(s.get("routes") or {})
+        try:
+            self.midi.configure(s["midi"])
+        except Exception as ex:
+            print(f"MIDI: {ex}")
         w = getattr(self, "serato", None)
         if old and s["serato"] != old.get("serato"):
             if s["serato"] and not (w and w.running):
@@ -88,6 +100,91 @@ class Show:
         if reopen_audio and s["audio_input"] != old.get("audio_input") and getattr(self, "audio_live", False):
             self.open_input(s["audio_input"])
         return s
+
+    # ---------------------------------------------------------------- shows and venues
+    STROBE_ORDER = ("full", "gentle", "off")
+
+    def venue(self) -> dict:
+        return validate_venue(self.doc.get("venue", {}))
+
+    def apply_limits(self):
+        """Settings and the venue's rules together: the stricter one wins."""
+        v, s = self.venue(), self.settings
+        strobe = max(s["strobe_limit"], v["strobe"] or "full", key=self.STROBE_ORDER.index)
+        self.engine.limits.update(strobe=strobe, master_max=min(s["master_max"], v["master_max"] or 1.0))
+        self.engine.blocked_sfx = {m for m in ("fog", "haze", "sparks", "bubbles") if not v[m]}
+
+    def list_shows(self) -> list:
+        folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+        out = []
+        for fn in sorted(os.listdir(folder)):
+            if not fn.endswith(".json"):
+                continue
+            full = os.path.join(folder, fn)
+            try:
+                with open(full) as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                continue
+            out.append({"file": fn, "name": d.get("name") or fn[:-5].replace("_", " "),
+                        "venue": (d.get("venue") or {}).get("name", ""), "fixtures": len(d.get("fixtures", [])),
+                        "cues": len(d.get("scenes", [])), "modified": os.path.getmtime(full),
+                        "current": os.path.abspath(full) == os.path.abspath(self.show_path or "")})
+        return out
+
+    def load_show(self, fn: str):
+        """Switch to another show file live (rig, cues, positions, button and SFX settings, venue rules)."""
+        folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+        path = os.path.normpath(os.path.join(folder, os.path.basename(fn)))
+        with open(path) as f:
+            doc = json.load(f)
+        fixtures_from_dict(doc, folder)                   # validate before touching anything
+        self.show_path, self.doc = path, {}
+        self.apply_rig(doc, save=False)
+        e = self.engine
+        e.perf = copy.deepcopy(PERF_DEFAULTS)
+        e.set_perf(doc.get("performance", {}))
+        e.sfx_cfg = copy.deepcopy(SFX_DEFAULTS)
+        e.sfx_set(doc.get("sfx_settings", {}))
+        e.ov["scene"] = None
+        e.cue_index = -1
+        self.apply_limits()
+        self.settings["last_show"] = os.path.basename(path)
+        settings_mod.save(self.settings, self.settings_path)
+        print(f"Show loaded: {os.path.basename(path)}")
+
+    def save_show_as(self, name: str) -> str:
+        name = (name or "").strip()
+        slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+        if not slug:
+            raise ValueError("give it a name, e.g. the venue")
+        folder = os.path.dirname(os.path.abspath(self.show_path)) if self.show_path else os.path.join(ROOT, "shows")
+        path = os.path.join(folder, slug + ".json")
+        if os.path.exists(path):
+            raise ValueError(f"there's already a show called {slug}.json")
+        self.doc = {**self.rig_doc_raw(), "name": name}
+        self.show_path = path
+        self.save()
+        self.settings["last_show"] = os.path.basename(path)
+        settings_mod.save(self.settings, self.settings_path)
+        return os.path.basename(path)
+
+    def rig_doc_raw(self) -> dict:
+        d = dict(self.doc)
+        d["scenes"], d["positions"] = self.engine.scenes, self.engine.positions
+        d["performance"], d["sfx_settings"] = self.engine.perf, self.engine.sfx_cfg
+        return d
+
+    def set_routes(self, routes: dict):
+        """Send each universe where Settings says (USB / Art-Net / sACN). Empty = all to the USB interface."""
+        usb = getattr(self, "usb_output", None) or self.output
+        self.usb_output = usb
+        old = self.output
+        self.output = Router(routes, usb=usb) if routes else usb
+        self.output_ok = True
+        if old is not usb and old is not self.output and isinstance(old, Router):
+            old.close()
+        self._out_ready.set()
 
     def on_track(self, t: dict):
         """Serato put a new track on air."""
@@ -164,6 +261,7 @@ class Show:
         eng.sfx = old.sfx
         eng.perf, eng.bump_until, eng.bo_level, eng.last_bpm = old.perf, old.bump_until, old.bo_level, old.last_bpm
         eng.sfx_cfg = old.sfx_cfg
+        eng.limits, eng.blocked_sfx = dict(old.limits), set(old.blocked_sfx)
         self.doc = {**self.doc, **doc, "scenes": eng.scenes, "positions": eng.positions, "performance": eng.perf,
                     "sfx_settings": eng.sfx_cfg}
         # blank channels that are no longer patched (sent by the output thread, never from here)
@@ -281,7 +379,9 @@ class Show:
             "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
             "perf": e.perf, "fx_view": e.fx_view, "history": e.history, "raw_channels": len(self.raw),
-            "now_playing": self.now, "genre_vibe": self.settings.get("genre_vibe", False), "output": self.output.name if self.output_ok else "DMX disconnected",
+            "now_playing": self.now, "genre_vibe": self.settings.get("genre_vibe", False),
+            "venue": {k: v for k, v in self.venue().items() if k in ("name", "notes")},
+            "show_name": self.doc.get("name") or os.path.basename(self.show_path or "")[:-5], "output": self.output.name if self.output_ok else "DMX disconnected",
             "styles": list(STYLES), "effects": e.effects,
             "palette_name": lib.PALETTES[e.palette]["name"],
             "palette_colors": [lib.to_hex(c) for c in lib.PALETTES[e.palette]["colors"]],
@@ -440,6 +540,27 @@ def osc_server(show: Show, port: int):
 
 LOOKS_JSON = json.dumps(lib.catalog()).encode()
 
+VENUE_DEFAULTS = {"name": "", "notes": "", "fog": True, "haze": True, "sparks": True, "bubbles": True,
+                  "strobe": "", "master_max": None}
+
+
+def validate_venue(v: dict) -> dict:
+    out = dict(VENUE_DEFAULTS)
+    v = v or {}
+    out["name"] = str(v.get("name") or "")[:80]
+    out["notes"] = str(v.get("notes") or "")[:1000]
+    for k in ("fog", "haze", "sparks", "bubbles"):
+        if k in v:
+            out[k] = bool(v[k])
+    if v.get("strobe") in ("", "full", "gentle", "off"):
+        out["strobe"] = v["strobe"]
+    try:
+        if v.get("master_max") not in (None, ""):
+            out["master_max"] = max(0.1, min(1.0, float(v["master_max"])))
+    except (TypeError, ValueError):
+        pass
+    return out
+
 
 def settings_payload(show: Show) -> dict:
     a = show.analyzer
@@ -449,7 +570,8 @@ def settings_payload(show: Show) -> dict:
             "level": round(a.level, 3), "rms_db": round(a.rms_db, 1), "bpm": round(a.bpm, 1),
             "styles": list(STYLES), "version": updater.local_version(),
             "history": show.engine.history[-12:], "url": f"http://{local_ip()}:{show.web_port}",
-            "osc_port": getattr(show, "osc_port", None), "show_file": show.show_path}
+            "osc_port": getattr(show, "osc_port", None), "show_file": show.show_path,
+            "universes": sorted({f.universe for f in show.fixtures}), "usb": getattr(getattr(show, "usb_output", None), "name", None)}
 
 
 def serve(show: Show, port: int):
@@ -484,6 +606,11 @@ def serve(show: Show, port: int):
                     an = show.analyzer
                     return self._json({"rms_db": round(an.rms_db, 1), "level": round(an.level, 3)})
                 self._json(settings_payload(show))
+            elif path == "/api/midi":
+                self._json(show.midi.status())
+            elif path == "/api/shows":
+                self._json({"shows": show.list_shows(), "venue": show.venue(),
+                            "current": os.path.basename(show.show_path or "")})
             elif path == "/api/update":
                 self._json(updater.check() if "check" in self.path else updater.status())
             elif path == "/api/looks":
@@ -493,7 +620,7 @@ def serve(show: Show, port: int):
             elif path == "/api/status":
                 self._json(status(show))
             elif path.startswith("/api/") and path not in ("/api/rig", "/api/library", "/api/looks", "/api/update",
-                                                           "/api/settings"):
+                                                           "/api/settings", "/api/midi", "/api/shows"):
                 # Companion / browser friendly: GET /api/cue/First%20dance, /api/fog/burst/3 ...
                 try:
                     q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -609,6 +736,35 @@ def serve(show: Show, port: int):
                     if show.show_path:
                         show.save()
                     return self._json({"ok": True, "perf": perf})
+                if path == "/api/shows/load":
+                    show.load_show(d.get("file", ""))
+                    return self._json({"ok": True, "shows": show.list_shows(), "venue": show.venue()})
+                if path == "/api/shows/saveas":
+                    fn = show.save_show_as(d.get("name", ""))
+                    return self._json({"ok": True, "file": fn, "shows": show.list_shows()})
+                if path == "/api/venue":
+                    show.doc["venue"] = validate_venue({**show.venue(), **d})
+                    show.apply_limits()
+                    if show.show_path:
+                        show.save()
+                    return self._json({"ok": True, "venue": show.venue()})
+                if path == "/api/midi":
+                    show.midi.open(d.get("port") or None)
+                    show.midi.save()
+                    return self._json({"ok": True, **show.midi.status()})
+                if path == "/api/midi/learn":
+                    show.midi.learn(d.get("action"))
+                    return self._json({"ok": True, **show.midi.status()})
+                if path == "/api/midi/clear":
+                    show.midi.maps = [m for m in show.midi.maps if m["action"] != d.get("action")]
+                    show.midi.save()
+                    return self._json({"ok": True, **show.midi.status()})
+                if path == "/api/profile/parse":
+                    return self._json({"ok": True, "channels": builder.parse_channel_list(d.get("text", "")),
+                                       "roles": builder.ROLES, "kinds": builder.KINDS})
+                if path == "/api/profile/save":
+                    full = builder.save_profile(d, os.path.join(PROFILES, "custom"))
+                    return self._json({"ok": True, "path": os.path.relpath(full, PROFILES)})
                 if path == "/api/scene/meta":
                     cue = next((x for x in show.engine.scenes if x["name"] == d.get("name")), None)
                     if cue is None:
@@ -741,6 +897,8 @@ def main(argv=None):
     if updater.enabled():
         threading.Thread(target=_periodic_check, daemon=True).start()
 
+    if not a.patch and prefs.get("last_show") and os.path.exists(os.path.join(ROOT, "shows", prefs["last_show"])):
+        a.patch = os.path.join(ROOT, "shows", prefs["last_show"])
     if not a.patch:
         a.patch = os.path.join(ROOT, "shows", "my_show.json")
         if not os.path.exists(a.patch):
@@ -824,7 +982,9 @@ def main(argv=None):
         time.sleep(0.3)      # let the output thread finish its last frame
         # leave the rig dark rather than frozen on the last frame
         for uni in show.frames:
-            output.send(uni, bytes(512))
+            show.output.send(uni, bytes(512))
+        if show.output is not output:
+            show.output.close()
         output.close()
 
 

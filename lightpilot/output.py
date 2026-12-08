@@ -294,6 +294,96 @@ class ArtNet:
         self.sock.close()
 
 
+class SACN:
+    """sACN / E1.31 (streaming ACN) to multicast (239.255.x.y) or a unicast node. Universes are 1-based on the wire."""
+    name = "sACN"
+
+    def __init__(self, target: str | None = None, universe_offset: int = 1, port: int = 5568, priority: int = 100):
+        import uuid
+        self.target, self.port, self.offset, self.priority = target, port, universe_offset, priority
+        self.cid = uuid.uuid4().bytes
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 8)
+        self.seq = {}
+
+    def packet(self, universe: int, data: bytes) -> bytes:
+        u = universe + self.offset
+        seq = self.seq[u] = (self.seq.get(u, 0) + 1) % 256
+        dmx = bytes([0]) + bytes(data[:512]).ljust(512, b"\x00")            # start code + 512 slots
+        dmp = (struct.pack(">H", 0x7000 | (10 + len(dmx))) + bytes([0x02, 0xA1]) + struct.pack(">HHH", 0, 1, len(dmx))
+               + dmx)
+        name = b"LightPilot".ljust(64, b"\x00")
+        framing = (struct.pack(">H", 0x7000 | (77 + len(dmp))) + struct.pack(">I", 0x00000002) + name
+                   + bytes([self.priority]) + struct.pack(">H", 0) + bytes([seq, 0]) + struct.pack(">H", u) + dmp)
+        root = (struct.pack(">HH", 0x0010, 0x0000) + b"ASC-E1.17\x00\x00\x00"
+                + struct.pack(">H", 0x7000 | (22 + len(framing))) + struct.pack(">I", 0x00000004) + self.cid + framing)
+        return root
+
+    def dest(self, universe: int) -> str:
+        u = universe + self.offset
+        return self.target or f"239.255.{(u >> 8) & 0xFF}.{u & 0xFF}"
+
+    def send(self, universe: int, data: bytes):
+        try:
+            self.sock.sendto(self.packet(universe, data), (self.dest(universe), self.port))
+        except OSError:
+            pass
+
+    def close(self):
+        self.sock.close()
+
+
+class Router:
+    """Sends each universe to its own output (USB interface, Art-Net node, sACN), from Settings.
+    routes: {universe (0-based): {"type": "usb"|"artnet"|"sacn"|"off", "target": ip, "net": network universe}}"""
+
+    def __init__(self, routes: dict, usb=None):
+        self.routes, self.outs, self.usb = {}, {}, usb
+        for u, r in routes.items():
+            u = int(u)
+            t = r.get("type", "usb")
+            if t == "usb":
+                self.outs[u] = (usb or NullOutput(), 0)
+            elif t == "artnet":
+                o = ArtNet(r.get("target") or "2.255.255.255", universe_offset=0)
+                self.outs[u] = (o, int(r.get("net", u)))
+            elif t == "sacn":
+                o = SACN(r.get("target") or None, universe_offset=0)
+                self.outs[u] = (o, int(r.get("net", u + 1)))
+            self.routes[u] = r
+        self.name = ", ".join(f"U{u + 1} {self._label(u)}" for u in sorted(self.outs)) or "no outputs"
+
+    def _label(self, u):
+        o, net = self.outs[u]
+        if isinstance(o, ArtNet):
+            return f"Art-Net {o.target} #{net}"
+        if isinstance(o, SACN):
+            return f"sACN #{net}" + (f" {o.target}" if o.target else "")
+        return getattr(o, "name", "USB")
+
+    def send(self, universe: int, data: bytes):
+        hit = self.outs.get(universe)
+        if hit is None:
+            return
+        o, net = hit
+        o.send(net if not isinstance(o, (NullOutput, EnttecPro, OpenDMX)) else 0, data)
+
+    def reopen(self):
+        if self.usb is not None and hasattr(self.usb, "reopen"):
+            self.usb.reopen()
+
+    def close(self):
+        """Closes the network senders. The USB interface stays open (it belongs to the Show)."""
+        seen = {id(self.usb)}
+        for o, _n in self.outs.values():
+            if id(o) not in seen:
+                seen.add(id(o))
+                try:
+                    o.close()
+                except Exception:
+                    pass
+
+
 def find_usb_serial() -> str | None:
     for pat in ("/dev/cu.usbserial*", "/dev/tty.usbserial*", "/dev/ttyUSB*", "/dev/cu.usbmodem*"):
         hits = sorted(glob.glob(pat))

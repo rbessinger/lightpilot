@@ -132,6 +132,22 @@ Open **Settings** from the controller's top bar (or `http://<your Mac's IP>:8080
 - **Brightness ceiling**, **moving-head movement size** and **starting vibe**.
 - **Reconnect DMX** if a cable gets bumped, plus the phone and Stream Deck addresses, auto-update on/off, and the recent song sections.
 
+## Your own fixtures (fixture builder)
+
+Light not in the library? In Rig Studio, **Add** tab, open **Build a fixture**. Type or paste the channel list from the manual, one per line ("CH1 Pan", "CH4 Color wheel", "CH6 Strobe 0-7 open"), then **Read channels**. LightPilot guesses each channel's job and the fixture type; fix any row it got wrong, then **Save**. It goes into the library (saved in `/Users/rossbessinger/LightPilot/profiles/custom/`, which updates never touch) and is selected so you can add it straight away.
+
+## MIDI pads and faders
+
+Plug in any USB MIDI controller (Akai APC/MPD, Novation Launchpad/Launch Control, a DDJ in MIDI mode). On the Settings page, **MIDI controller**: pick the device, then press **Learn** next to an action (blinder, strobe, blackout, fog, next cue, vibes, master fader, and more) and hit the pad or move the fader. Pads follow the same hold/toggle/bump setting as the phone buttons. **Clear** removes a mapping.
+
+## More universes (Art-Net and sACN)
+
+One USB interface drives universe 1. For bigger rigs, Settings, **DMX output**: **Add universe**, choose Art-Net or sACN, and enter the node's IP (leave sACN blank to use multicast). Each universe can go to a different node, and fixtures patched on universe 2 or 3 in Rig Studio go there automatically.
+
+## Venues
+
+Settings, **Show and venue**: load any saved show, or **Save as new** to keep a copy per venue (for example "Ravenswood"). Each show remembers the venue name and notes (shown on the controller), which effects machines are allowed (fog off for smoke detectors, no sparks, and so on), a venue strobe rule and a brightness cap. The stricter of the venue rule and your global setting always wins. The last show you used opens at startup.
+
 ## SFX (controller)
 
 - **Fog:** hold, 3-second burst, **Auto fog** on drops, **Fog output** (how hard it pumps), and a **Fog timer** (a burst every 1 to 15 minutes, for 2 to 10 seconds) for a steady light fog all night.
@@ -193,7 +209,7 @@ Multi-cell GDTF fixtures (bars, multi-zone pars) are split into separately contr
 
 ## Tests
 
-`python3 -m pytest tests` runs about 90 automated checks (fixtures, DMX output, beat tracking, autopilot, cues, effects safety, web and Companion controls, unplug/replug). See TEST_REPORT.md.
+`python3 -m pytest tests` runs about 320 automated checks (fixtures, DMX output, beat tracking, autopilot, cues, effects safety, web and Companion controls, unplug/replug). See TEST_REPORT.md.
 
 ## Known limits in 0.2
 

@@ -54,6 +54,10 @@
   .ctrow b { text-align:right; }
   .cuemeta { display:grid; gap:4px; margin:-2px 0 10px; }
   .cuemeta input { font-size:12px; padding:6px 8px; }
+  .builder { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:10px; margin:8px 0; }
+  .builder textarea { width:100%; background:#0f0f14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:12px ui-monospace, Menlo, monospace; }
+  .brow { display:grid; grid-template-columns:40px 1fr 110px 70px 30px; gap:6px; align-items:center; margin-top:5px; font-size:12px; }
+  .brow input, .brow select { font-size:12px; padding:5px 6px; }
   .chk { display:flex !important; gap:8px; align-items:center; margin-top:6px; font-size:13px; color:var(--text); cursor:pointer; }
   .chk input { width:16px; height:16px; accent-color:var(--accent); }
   .kchips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
@@ -128,7 +132,18 @@
     </section>
 
     <section class="panel" id="tab-add">
-      <h3>Fixture library</h3>
+      <div class="grpbar"><h3 style="margin:0">Fixture library</h3><button class="btn small" id="bOpen">+ Build a fixture</button></div>
+      <div id="builder" class="builder" style="display:none">
+        <p class="muted">Not in the library? Paste the DMX chart from the fixture's manual (one channel per line, like "1 Red" or "CH5 Strobe 0-10 off"). LightPilot guesses each channel; fix anything it got wrong, then save.</p>
+        <div class="grid2"><div><label>Brand</label><input id="bBrand" placeholder="e.g. Betopper"></div><div><label>Model</label><input id="bName" placeholder="e.g. LM70 Spot"></div></div>
+        <div class="grid2" style="margin-top:6px"><div><label>Mode</label><input id="bMode" placeholder="e.g. 9-channel"></div><div><label>Type</label><select id="bKind"></select></div></div>
+        <label style="margin-top:6px">DMX chart from the manual</label>
+        <textarea id="bText" rows="6" placeholder="1 Pan&#10;2 Tilt&#10;3 Color wheel&#10;4 Gobo&#10;5 Strobe&#10;6 Dimmer&#10;7 Pan/tilt speed"></textarea>
+        <div class="row"><button class="btn" id="bParse">Read the chart</button><button class="btn" id="bAdd">+ Channel</button></div>
+        <div id="bRows"></div>
+        <div class="row"><button class="btn primary" id="bSave">Save to library</button><button class="btn" id="bClose">Cancel</button></div>
+        <div class="msg" id="bMsg"></div>
+      </div>
       <input id="libq" placeholder="Search: brand or model (e.g. Chauvet, Intimidator, Tetra)">
       <div class="kchips" id="kindChips"></div>
       <div class="kchips" id="brandChips"></div>
@@ -732,6 +747,42 @@ function nextFree(uni, footprint) {
 }
 
 // ---------------------------------------------------------------- library + add
+// ---------------------------------------------------------------- fixture builder
+let bChans = [], bRoles = [], bKinds = [];
+function renderBuilder() {
+  $('bKind').innerHTML = bKinds.map(k => `<option value="${k}">${KIND_SHORT[k] || k}</option>`).join('');
+  $('bRows').innerHTML = bChans.map((c, i) => `<div class="brow"><span>Ch ${i + 1}</span><input value="${(c.label || '').replace(/"/g, '&quot;')}" data-bl="${i}" placeholder="label">
+    <select data-br="${i}">${bRoles.map(r => `<option ${r === c.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+    <input type="number" min="0" max="255" placeholder="default" value="${c.default ?? ''}" data-bd="${i}"><button class="btn small" data-bx="${i}">&#10005;</button></div>`).join('');
+  $('bRows').querySelectorAll('[data-bl]').forEach(el => el.oninput = () => bChans[+el.dataset.bl].label = el.value);
+  $('bRows').querySelectorAll('[data-br]').forEach(el => el.onchange = () => bChans[+el.dataset.br].role = el.value);
+  $('bRows').querySelectorAll('[data-bd]').forEach(el => el.oninput = () => bChans[+el.dataset.bd].default = el.value === '' ? null : +el.value);
+  $('bRows').querySelectorAll('[data-bx]').forEach(el => el.onclick = () => { bChans.splice(+el.dataset.bx, 1); renderBuilder(); });
+}
+async function bParse() {
+  const r = await api('/api/profile/parse', { text: $('bText').value });
+  bRoles = r.roles; bKinds = r.kinds;
+  if ($('bText').value.trim()) bChans = r.channels.map(c => ({ label: c.label, role: c.role }));
+  const roles = bChans.map(c => c.role);
+  const guess = roles.some(r => r === 'pan') ? 'spot' : roles.some(r => ['fog', 'haze', 'bubbles', 'sparks'].includes(r)) ? 'sfx' : roles.filter(r => r === 'red').length > 1 ? 'bar' : 'par';
+  const sel = $('bKind').value; renderBuilder(); $('bKind').value = sel && bChans.length === 0 ? sel : guess;
+}
+$('bOpen').onclick = async () => { $('builder').style.display = 'block'; if (!bRoles.length) await bParse(); };
+$('bClose').onclick = () => { $('builder').style.display = 'none'; };
+$('bParse').onclick = bParse;
+$('bAdd').onclick = () => { bChans.push({ label: '', role: 'other' }); renderBuilder(); };
+$('bSave').onclick = async () => {
+  try {
+    const r = await api('/api/profile/save', { manufacturer: $('bBrand').value, name: $('bName').value, mode: $('bMode').value,
+                                                kind: $('bKind').value, channels: bChans });
+    flash($('bMsg'), 'Saved. It is now in the library, selected below: pick a quantity and Add.', true);
+    await loadLibrary();
+    libSel = library.find(x => x.path === r.path); libBrand = null; libKind = null; $('libq').value = '';
+    renderLib();
+    const el = document.querySelector(`#lib [data-path="${CSS.escape(r.path)}"]`); if (el) { el.click(); el.scrollIntoView({ block: 'nearest' }); }
+  } catch (e) { flash($('bMsg'), e.message, false); }
+};
+
 async function loadLibrary() { library = (await api('/api/library')).filter(x => !x.error); renderLib(); }
 let libKind = null, libBrand = null;
 const KIND_SHORT = { par:'Par', wash:'Moving wash', spot:'Moving spot', beam:'Beam', bar:'Bar', blinder:'Blinder', strobe:'Strobe', laser:'Laser', sfx:'Fog / FX' };

@@ -37,6 +37,13 @@
   .toggle input { width:20px; height:20px; accent-color:var(--accent); }
   code { font-family:ui-monospace, Menlo, monospace; font-size:12px; background:#0f0f14; padding:2px 6px; border-radius:6px; color:#cfcfe0; word-break:break-all; }
   .hist { font-size:12px; color:var(--dim); line-height:1.7; }
+  .mrow { display:grid; grid-template-columns:1fr auto auto auto; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:14px; }
+  .mrow:first-child { border-top:0; }
+  .mrow .m { font-size:12px; color:var(--dim); }
+  .mrow button { padding:7px 10px; font-size:12px; }
+  .mrow button.learn.on { background:#ffb020; border-color:#ffb020; color:#000; }
+  .rrow { display:grid; grid-template-columns:44px 1.1fr 1.3fr 70px; gap:6px; align-items:center; margin-top:8px; font-size:13px; }
+  .rrow select, .rrow input { margin:0; padding:8px; font-size:13px; width:100%; background:#0f0f14; color:var(--text); border:1px solid var(--line); border-radius:8px; }
   .saved { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:var(--ok); color:#000; font-weight:700; font-size:13px; padding:8px 14px; border-radius:99px; opacity:0; transition:opacity .2s; }
   .saved.show { opacity:1; }
 </style>
@@ -44,6 +51,43 @@
 <body>
 <div class="top"><h1>SETTINGS</h1><div class="row" style="margin:0"><a href="/">Controller</a><a href="/rig">Rig Studio</a><a href="/start">Start page</a></div></div>
 <p class="help">These apply to every show and are saved on this Mac. Changes take effect right away.</p>
+
+<h2>Show and venue</h2>
+<div class="card">
+  <div class="field">
+    <label>Open show <span id="curShow"></span></label>
+    <select id="showSel"></select>
+    <p class="help">Each show holds a whole setup: the rig, cues and positions, button and SFX settings, and the venue's rules below. Save one per venue or per kind of event, and load it in one tap. The last one you load opens next time.</p>
+    <div class="row"><button id="loadShow">Load</button><input id="saveName" placeholder="New name, e.g. Ravenswood Event Center" style="flex:1;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px"><button id="saveAs">Save as new</button></div>
+  </div>
+  <div class="field">
+    <label>Venue name</label>
+    <input id="vName" style="width:100%;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px;margin-top:6px">
+  </div>
+  <div class="field">
+    <label>Venue notes</label>
+    <textarea id="vNotes" rows="3" placeholder="Load-in door, power, house lights, contact, curfew..." style="width:100%;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:14px -apple-system, system-ui, sans-serif;margin-top:6px"></textarea>
+  </div>
+  <div class="field">
+    <label>Allowed here</label>
+    <div class="row">
+      <label class="toggle"><input type="checkbox" id="vFog"> Fog</label>
+      <label class="toggle"><input type="checkbox" id="vHaze"> Haze</label>
+      <label class="toggle"><input type="checkbox" id="vSparks"> Cold sparks</label>
+      <label class="toggle"><input type="checkbox" id="vBubbles"> Bubbles</label>
+    </div>
+    <p class="help">Untick anything the venue bans (smoke detectors, fire marshal). Those machines then get no signal at all, from any button, cue, timer or Stream Deck.</p>
+  </div>
+  <div class="field">
+    <label>Venue strobe rule</label>
+    <div class="seg s4" id="vStrobe"></div>
+  </div>
+  <div class="field">
+    <label>Venue brightness cap <span id="vMaxV"></span></label>
+    <input type="range" id="vMax" min="10" max="100" step="5">
+    <p class="help">The stricter of the venue's rules and the settings below always wins.</p>
+  </div>
+</div>
 
 <h2>Audio</h2>
 <div class="card">
@@ -100,10 +144,26 @@
   </div>
 </div>
 
+<h2>MIDI controller</h2>
+<div class="card">
+  <div class="field">
+    <label>Device <span id="midiLast"></span></label>
+    <select id="midiPort"></select>
+    <p class="help">Plug in any MIDI pad or DJ controller, pick it here, then press <b>Learn</b> next to an action and hit the pad, key, knob or fader you want for it. Pads work like the phone buttons (hold, toggle or bump, as set in Button settings). Knobs and faders drive levels.</p>
+  </div>
+  <div id="midiMap"></div>
+</div>
+
 <h2>DMX output</h2>
 <div class="card">
   <div class="row" style="margin-top:0"><span class="pill" id="out">…</span><button id="reconnect">Reconnect DMX</button></div>
   <p class="help">If the lights stop responding after a cable gets bumped, plug the USB interface back in and press Reconnect. "simulator" means no interface was found when LightPilot started: plug it in and reopen LightPilot.</p>
+  <div class="field">
+    <label>Universes</label>
+    <p class="help">For bigger rigs: send each universe to the USB interface, to an Art-Net node, or over sACN (E1.31). Leave the address blank for broadcast (Art-Net) or multicast (sACN). "Node universe" is the number the node expects.</p>
+    <div id="routes"></div>
+    <div class="row"><button id="addUni">+ Universe</button><button id="saveRoutes">Apply</button></div>
+  </div>
 </div>
 
 <h2>Phone and control</h2>
@@ -150,6 +210,7 @@ function render() {
   seg($('style'), P.styles.map(x => [x, x]), s.default_style, 'default_style');
   $('out').textContent = P.output; $('out').className = 'pill' + (P.output === 'DMX disconnected' ? ' bad' : P.output !== 'simulator' ? ' live' : '');
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
+  if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }
   $('auto').checked = s.auto_update;
   $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
@@ -190,6 +251,88 @@ async function meter() {
   setTimeout(meter, 250);
 }
 fetch('/api/settings').then(r => r.json()).then(j => { P = j; render(); drawGate(); meter(); });
+
+// ---- shows and venue
+let SH = null;
+async function loadShows() { SH = await (await fetch('/api/shows')).json(); renderShows(); }
+function renderShows() {
+  $('showSel').innerHTML = SH.shows.map(x => `<option value="${x.file}" ${x.current ? 'selected' : ''}>${x.name}${x.venue && x.venue !== x.name ? ' (' + x.venue + ')' : ''} · ${x.fixtures} fixtures, ${x.cues} cues</option>`).join('');
+  $('curShow').textContent = 'now: ' + SH.current;
+  const v = SH.venue;
+  if (document.activeElement !== $('vName')) $('vName').value = v.name;
+  if (document.activeElement !== $('vNotes')) $('vNotes').value = v.notes;
+  $('vFog').checked = v.fog; $('vHaze').checked = v.haze; $('vSparks').checked = v.sparks; $('vBubbles').checked = v.bubbles;
+  $('vStrobe').innerHTML = [['', 'No rule'], ['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']].map(([k, t]) => `<button class="${v.strobe === k ? 'on' : ''}" data-vs="${k}">${t}</button>`).join('');
+  document.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => venue({ strobe: b.dataset.vs }));
+  $('vMax').value = Math.round((v.master_max || 1) * 100); $('vMaxV').textContent = v.master_max ? Math.round(v.master_max * 100) + '%' : 'none';
+}
+async function venue(patch) {
+  const j = await (await fetch('/api/venue', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)})).json();
+  SH.venue = j.venue; renderShows(); flashSaved();
+}
+$('vName').onchange = e => venue({ name: e.target.value });
+$('vNotes').onchange = e => venue({ notes: e.target.value });
+['Fog', 'Haze', 'Sparks', 'Bubbles'].forEach(k => $('v' + k).onchange = e => venue({ [k.toLowerCase()]: e.target.checked }));
+$('vMax').oninput = e => $('vMaxV').textContent = e.target.value + '%';
+$('vMax').onchange = e => venue({ master_max: +e.target.value >= 100 ? null : e.target.value / 100 });
+$('loadShow').onclick = async () => {
+  const j = await (await fetch('/api/shows/load', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ file: $('showSel').value })})).json();
+  if (j.error) { alert(j.error); return; }
+  await loadShows(); flashSaved();
+};
+$('saveAs').onclick = async () => {
+  const j = await (await fetch('/api/shows/saveas', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name: $('saveName').value })})).json();
+  if (j.error) { alert(j.error); return; }
+  $('saveName').value = ''; await loadShows(); flashSaved();
+};
+loadShows();
+
+// ---- universes
+let R = null;
+function renderRoutes() {
+  const unis = [...new Set([...(P.universes || [0]), ...Object.keys(R).map(Number)])].sort((a, b) => a - b);
+  $('routes').innerHTML = unis.map(u => {
+    const r = R[u] || { type: u === 0 ? 'usb' : 'off', target: '', net: '' };
+    return `<div class="rrow"><b>U${u + 1}</b>
+      <select data-rt="${u}">${[['usb', 'USB interface'], ['artnet', 'Art-Net'], ['sacn', 'sACN'], ['off', 'Off']].map(([v, t]) => `<option value="${v}" ${r.type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <input data-rip="${u}" placeholder="${r.type === 'usb' || r.type === 'off' ? '' : 'IP (blank = network-wide)'}" value="${r.target || ''}" ${r.type === 'usb' || r.type === 'off' ? 'disabled' : ''}>
+      <input data-rn="${u}" placeholder="node #" value="${r.type === 'usb' || r.type === 'off' ? '' : (r.net ?? '')}" ${r.type === 'usb' || r.type === 'off' ? 'disabled' : ''}></div>`;
+  }).join('');
+  document.querySelectorAll('[data-rt]').forEach(el => el.onchange = () => { const u = el.dataset.rt; R[u] = { ...(R[u] || {}), type: el.value }; renderRoutes(); });
+  document.querySelectorAll('[data-rip]').forEach(el => el.oninput = () => { const u = el.dataset.rip; R[u] = { ...(R[u] || { type: 'artnet' }), target: el.value }; });
+  document.querySelectorAll('[data-rn]').forEach(el => el.oninput = () => { const u = el.dataset.rn; R[u] = { ...(R[u] || { type: 'artnet' }), net: el.value }; });
+}
+$('addUni').onclick = () => { const used = Object.keys(R).map(Number).concat(P.universes || []); const u = Math.max(0, ...used) + 1; R[u] = { type: 'artnet', target: '', net: '' }; renderRoutes(); };
+$('saveRoutes').onclick = () => {
+  const only_usb_u1 = Object.entries(R).every(([u, r]) => (u === '0' && r.type === 'usb') || r.type === 'off');
+  save({ routes: only_usb_u1 ? {} : R });
+};
+
+// ---- MIDI
+let M = null, mKey = '';
+async function midiPoll() {
+  try { M = await (await fetch('/api/midi')).json(); renderMidi(); } catch (e) {}
+  setTimeout(midiPoll, 400);
+}
+async function midiPost(path, body) { M = await (await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})).json(); mKey = ''; renderMidi(); }
+function renderMidi() {
+  $('midiLast').textContent = M.last ? 'last: ' + M.last.text + ' = ' + M.last.value : (M.open ? 'waiting for a message' : '');
+  const k = JSON.stringify([M.ports, M.port, M.map, M.learning]);
+  if (k === mKey) return; mKey = k;
+  $('midiPort').innerHTML = '<option value="">None</option>' + M.ports.map(p => `<option ${p === M.port ? 'selected' : ''}>${p}</option>`).join('') +
+    (M.port && !M.ports.includes(M.port) ? `<option selected>${M.port} (not plugged in)</option>` : '');
+  $('midiMap').innerHTML = M.actions.map(a => {
+    const m = M.map.find(x => x.action === a.id);
+    return `<div class="mrow"><span>${a.label}<br><span class="m">${a.kind === 'fader' ? 'knob or fader' : 'pad or key'}</span></span>
+      <span class="m">${m ? m.text : 'not set'}</span>
+      <button class="learn ${M.learning === a.id ? 'on' : ''}" data-learn="${a.id}">${M.learning === a.id ? 'Hit it now...' : 'Learn'}</button>
+      <button data-clear="${a.id}" ${m ? '' : 'disabled'}>Clear</button></div>`;
+  }).join('');
+  document.querySelectorAll('[data-learn]').forEach(b => b.onclick = () => midiPost('/api/midi/learn', { action: M.learning === b.dataset.learn ? null : b.dataset.learn }));
+  document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => midiPost('/api/midi/clear', { action: b.dataset.clear }));
+}
+$('midiPort').onchange = e => midiPost('/api/midi', { port: e.target.value.replace(/ \(not plugged in\)$/, '') || null });
+midiPoll();
 </script>
 </body>
 </html>

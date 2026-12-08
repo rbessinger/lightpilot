@@ -22,6 +22,9 @@ DEFAULTS = {
     "auto_update": True,        # install updates when LightPilot opens
     "serato": True,             # follow what's playing in Serato (title, BPM, genre)
     "genre_vibe": True,         # let each song's genre move the vibe (calm / party / peak) around the starting vibe
+    "midi": {"port": None, "map": []},   # MIDI controller and its learned mappings
+    "routes": {},               # per-universe DMX output; empty = everything to the USB interface
+    "last_show": None,          # the show (venue) that opens at startup
 }
 CHOICES = {"strobe_limit": ("full", "gentle", "off")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
@@ -57,6 +60,25 @@ def validate(s: dict) -> dict:
             out[k] = bool(v)
         elif k == "default_style":
             out[k] = str(v)
+        elif k == "last_show":
+            out[k] = os.path.basename(str(v)) if v else None
+        elif k == "routes" and isinstance(v, dict):
+            routes = {}
+            for u, r in v.items():
+                try:
+                    u = int(u)
+                except (TypeError, ValueError):
+                    continue
+                if not (0 <= u < 64) or not isinstance(r, dict) or r.get("type") not in ("usb", "artnet", "sacn", "off"):
+                    continue
+                net = r.get("net")
+                routes[str(u)] = {"type": r["type"], "target": str(r.get("target") or "").strip()[:64],
+                                  "net": int(net) if str(net or "").strip().isdigit() else (u if r["type"] == "artnet" else u + 1)}
+            out[k] = routes
+        elif k == "midi" and isinstance(v, dict):
+            maps = [m for m in v.get("map", []) if isinstance(m, dict) and isinstance(m.get("key"), list)
+                    and len(m["key"]) == 3 and isinstance(m.get("action"), str)]
+            out[k] = {"port": v.get("port") or None, "map": maps}
     return out
 
 

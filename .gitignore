@@ -8,3 +8,4 @@ logs/
 shows/my_show.json
 .DS_Store
 settings.json
+profiles/custom/
