@@ -60,9 +60,32 @@ There are three ways to connect a Stream Deck. The Mapping page gives you each k
 
 1. **Stream Deck's own Website action** (no extra software). Drag **System > Website** onto a key, paste the key's address, and tick **GET request in background**. It fires on press only, so set Blinder, Strobe and Blackout to Toggle or Bump.
 2. **The free Web Requests plugin** by BarRaider, from the Elgato Marketplace. It's more reliable than background website requests. Use method GET with the key's address.
-3. **Bitfocus Companion** (below). It gives real press and release, pages, feedback, and a deck plugged into another computer.
+3. **Bitfocus Companion with the LightPilot module** (below, recommended). It gives ready-made buttons, real press and release, live feedback, pages, and a deck plugged into another computer.
 
-### Bitfocus Companion
+### Bitfocus Companion: the LightPilot module (recommended)
+
+1. Install [Companion](https://bitfocus.io/companion) 4.x (3.5 and later also work).
+2. Get the module file **lightpilot-companion.tgz**:
+   - the **Download the LightPilot module** link on the Mapping page;
+   - or `http://<LightPilot computer>:8080/static/companion/lightpilot-companion.tgz`;
+   - or `lightpilot/static/companion/` in this repo.
+3. In Companion, open **Modules**, choose **Import module package**, and pick the file.
+4. Open **Connections**, add **LightPilot**, then enter the LightPilot computer's IP (`127.0.0.1` on the same computer), port 8080, and the control PIN if you set one.
+5. Open **Presets**, then **LightPilot**, and drag buttons onto your Stream Deck pages:
+
+   | Category | Buttons |
+   | --- | --- |
+   | Show | GO (shows the next cue's name), Back, Back to party, Next look, Autopilot, Stop FX, a section/BPM display |
+   | Performance | Blinder, Strobe, Blackout, with press and release already wired, so they follow Flash/Toggle/Bump |
+   | Vibe | One button per vibe, plus Auto. The active one lights up. |
+   | Effects | Fog 3 s, fog hold, auto fog, haze 0/40/80, bubbles, CO2 blast and hold |
+   | Cold sparks | Arm (shows the countdown), Disarm, Fire hold, Fire 3 s |
+   | Master | 100/50/0 |
+   | Cues and Positions | One button per cue and position in the loaded show. GO's next cue is highlighted, and the playing cue is green. |
+
+The module also gives you actions with every option (cue by name, colors, harmony, fan, custom command), feedbacks (blackout, blinder, strobe, autopilot, vibe, cue playing, cue next, sparks armed, fog, CO2) and variables such as `$(lightpilot:next_cue)`, `$(lightpilot:bpm)` and `$(lightpilot:section)`. The source is in `companion-module/` in the repo.
+
+### Bitfocus Companion: generic HTTP (without the module)
 
 Companion turns a Stream Deck (or a phone, a tablet, or Stream Deck XL/+/Pedal) into buttons for anything on the network. LightPilot needs no plugin. It uses Companion's generic HTTP or OSC connections.
 

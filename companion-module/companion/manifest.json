@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+  "id": "lightpilot",
+  "name": "LightPilot",
+  "shortname": "lightpilot",
+  "description": "Control LightPilot (music-driven DMX lighting): cues, blinder/strobe/blackout, vibes, fog, haze, CO2, sparks, with live feedback.",
+  "version": "0.0.0",
+  "license": "MIT",
+  "repository": "git+https://github.com/rbessinger/lightpilot.git",
+  "bugs": "https://github.com/rbessinger/lightpilot/issues",
+  "maintainers": [{ "name": "LightPilot contributors" }],
+  "runtime": {
+    "type": "node22",
+    "api": "nodejs-ipc",
+    "apiVersion": "0.0.0",
+    "entrypoint": "../main.js"
+  },
+  "legacyIds": [],
+  "manufacturer": "LightPilot",
+  "products": ["LightPilot"],
+  "keywords": ["DMX", "lighting", "DJ", "autopilot", "fog", "strobe"]
+}

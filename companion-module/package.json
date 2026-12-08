@@ -1,0 +1,25 @@
+{
+  "name": "lightpilot",
+  "version": "0.7.0",
+  "description": "Bitfocus Companion module for LightPilot, music-driven DMX lighting",
+  "main": "main.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "companion-module-build",
+    "check": "companion-module-check"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rbessinger/lightpilot.git"
+  },
+  "engines": {
+    "node": "^22.8"
+  },
+  "dependencies": {
+    "@companion-module/base": "~1.11.3"
+  },
+  "devDependencies": {
+    "@companion-module/tools": "~2.1.1"
+  }
+}

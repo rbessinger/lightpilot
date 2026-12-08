@@ -2,6 +2,7 @@
 
 ## 0.7 (public beta)
 
+- **Bitfocus Companion module:** import `lightpilot-companion.tgz` (Modules, Import module package) for ready-made Stream Deck buttons with live feedback, a button per cue and position, and variables. The source is in `companion-module/`.
 - **Serato history following switched off** (it slowed some DJ laptops during a set). LightPilot runs from Serato's audio out, and auto vibe goes by the music's energy.
 - **Lighter on the computer:** the live state is built once for all open pages, pages poll less in the background, and the 3D previs renders lighter.
 - **+ New show** (empty stage, a copy of this show, or a copy of another) and **+ New venue** (same rig, fresh venue info) in Settings.

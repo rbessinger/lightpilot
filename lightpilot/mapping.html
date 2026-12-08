@@ -98,7 +98,7 @@
     <div class="card side" id="side">
       <h3 id="kTitle">Pick a key</h3>
       <div id="kBody" class="help">Tap any key on the deck to set it up.</div>
-      <div class="method"><details open><summary>Easiest: Stream Deck's own Website action</summary><ol>
+      <div class="method"><details><summary>No extra software: Stream Deck's own Website action</summary><ol>
         <li>In the Stream Deck app, drag <b>System &gt; Website</b> onto the key.</li>
         <li>Paste the <b>press</b> address into <b>URL</b>.</li>
         <li>Tick <b>GET request in background</b> (otherwise it opens a browser).</li>
@@ -107,11 +107,12 @@
         <li>Install <b>Web Requests</b> by BarRaider from the Elgato Marketplace (inside the Stream Deck app).</li>
         <li>Drag its request action onto the key, method <b>GET</b>, and paste the <b>press</b> address.</li>
       </ol></details></div>
-      <div class="method"><details><summary>Full control: Bitfocus Companion (free)</summary><ol>
-        <li>Install <a href="https://bitfocus.io/companion" target="_blank" style="color:var(--text)">Companion</a>, and let it take over the Stream Deck.</li>
-        <li>Add a <b>Generic: HTTP Requests</b> connection with base URL <code id="cBase"></code>.</li>
-        <li>On each button, add a <b>GET</b> press action with the <b>path</b>, and for hold buttons a release action with the release path.</li>
-      </ol><p class="help">Real press and release (Flash works), multiple pages, and a Stream Deck on another computer. See the <a href="https://github.com/rbessinger/lightpilot/blob/main/docs/CONTROLLERS.md" target="_blank" style="color:var(--text)">controllers guide</a>.</p></details></div>
+      <div class="method"><details open><summary>Best: Bitfocus Companion with the LightPilot module</summary><ol>
+        <li>Install <a href="https://bitfocus.io/companion" target="_blank" style="color:var(--text)">Companion</a> (free) and let it take over the Stream Deck.</li>
+        <li><a href="/static/companion/lightpilot-companion.tgz" download="lightpilot-companion.tgz" style="color:var(--text);font-weight:700">Download the LightPilot module</a>, then in Companion: <b>Modules</b>, <b>Import module package</b>, pick the file.</li>
+        <li><b>Connections</b>, add <b>LightPilot</b>, IP <code id="cHost"></code>, port <code id="cPort"></code>.</li>
+        <li>Drag ready-made buttons from <b>Presets</b>: GO with the next cue's name, Blinder / Strobe / Blackout with press and release, vibes, fog, CO2, sparks, and a button for every cue and position in your show. Buttons light up with live feedback.</li>
+      </ol><p class="help">No addresses to copy. Works with a Stream Deck on another computer too. Without the module you can still use Companion's Generic HTTP connection with the addresses on the left.</p></details></div>
       <p class="help" id="pinNote"></p>
     </div>
   </div>
@@ -222,7 +223,8 @@ function renderDeck() {
   renderSide();
 }
 function renderSide() {
-  $('cBase').textContent = apiBase();
+  if ($('cBase')) $('cBase').textContent = apiBase();
+  const u = new URL(apiBase()); $('cHost').textContent = u.hostname; $('cPort').textContent = u.port || '80';
   $('pinNote').textContent = S?.settings?.pin ? 'A control PIN is set, so every address includes ?pin=… (already added below).' : '';
   if (selKey === null) { $('kTitle').textContent = 'Pick a key'; $('kBody').innerHTML = 'Tap any key on the deck to set it up.'; return; }
   const a = findAct(deck.keys[selKey]);
