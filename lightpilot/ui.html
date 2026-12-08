@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>LightPilot</title>
+<script src="/static/lp.js"></script>
 <style>
   :root { --bg:#0b0b0f; --card:#16161d; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; padding:12px; padding-bottom:40px; }
   h1 { font-size:18px; margin:0; letter-spacing:.5px; }
-  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px; }
+  .toplinks { flex-wrap:wrap; justify-content:flex-end; }
   .pill { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); color:var(--dim); }
   .pill.live { color:#44ee88; border-color:#225533; }
   .pill.bad { color:#fff; background:#c81e1e; border-color:#ff4040; }
@@ -24,6 +26,26 @@
   .meter i { display:block; height:100%; background:linear-gradient(90deg,#33dd77,#ffcc00,#ff3c5a); width:0; }
   h2 { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; margin:16px 0 8px; }
   .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .cols { }
+  .col { break-inside:avoid; }
+  @media (min-width: 760px) {
+    body { padding:16px 20px 40px; max-width:1500px; margin:0 auto; }
+    .cols { columns:2 360px; column-gap:22px; }
+    .col { display:inline-block; width:100%; margin-bottom:6px; }
+    button { padding:18px 8px; }
+    .stage { min-height:90px; }
+  }
+  @media (min-width: 1180px) { .cols { columns:3 340px; } }
+  .mangrid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin-top:8px; }
+  .mangrid .sw { height:52px; border-radius:12px; position:relative; display:flex; align-items:flex-end; justify-content:center; font-size:10px; font-weight:700; color:rgba(0,0,0,.55); padding-bottom:4px; }
+  .mangrid .sw.on { border-color:var(--text); box-shadow:0 0 0 2px var(--bg) inset; }
+  .huebar { position:relative; height:40px; border-radius:12px; margin-top:10px; touch-action:none; cursor:crosshair;
+    background:linear-gradient(90deg,#ff0000,#ff8000,#ffff00,#00ff00,#00ffff,#0000ff,#8000ff,#ff00ff,#ff0000); }
+  .huebar i { position:absolute; top:4px; bottom:4px; width:6px; border-radius:3px; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.5); left:0; transform:translateX(-3px); }
+  .manrow { display:flex; gap:10px; align-items:center; margin-top:10px; }
+  .manpick { position:relative; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); font-weight:600; font-size:13px; overflow:hidden; cursor:pointer; }
+  .manpick input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+  .chips button.on { border-color:var(--text); }
   .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
   .venue { font-size:12px; color:var(--dim); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:10px; line-height:1.45; }
   .venue b { color:var(--text); }
@@ -123,9 +145,11 @@
 </style>
 </head>
 <body>
-<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><a href="/rig">Rig Studio</a><a href="/settings">&#9881; Settings</a><span id="out" class="pill">…</span></div></div>
+<div class="top"><h1>LIGHTPILOT</h1><div class="toplinks"><span id="lpnav"></span><a href="/settings">&#9881;</a><span id="out" class="pill">…</span></div></div>
 <div class="warn" id="warn"></div>
 <div class="venue hidden" id="venue"></div>
+<div class="cols">
+<section class="col s-live">
 <div class="stage" id="stage"></div>
 <div class="meta">
   <div><b id="sec">–</b><span>Section</span></div>
@@ -148,6 +172,8 @@
   <button class="done" id="perfDone">Done</button>
 </div>
 
+</section>
+<section class="col s-cues">
 <div id="cueBox" class="hidden">
 <h2 class="hrow"><span>Cues <span id="nextCue" style="text-transform:none;letter-spacing:0"></span></span><a class="gear" href="/show" style="text-decoration:none">Run of show</a></h2>
 <div class="grid">
@@ -163,6 +189,8 @@
 <div class="grid" id="positions"></div>
 </div>
 
+</section>
+<section class="col s-sfx">
 <div id="sfxBox" class="hidden">
 <h2 class="hrow">SFX <button class="gear" id="sfxGear">&#9881; Machine settings</button></h2>
 <div id="fogRow">
@@ -211,6 +239,8 @@
 <button class="stopall" style="width:100%;margin-top:10px" onclick="api('stop')">STOP ALL EFFECTS</button>
 </div>
 
+</section>
+<section class="col s-vibe">
 <h2>Autopilot</h2>
 <div class="grid">
   <button id="ap" data-toggle="autopilot">AUTO</button>
@@ -221,6 +251,8 @@
 <h2>Vibe</h2>
 <div class="grid3v" id="styles"></div>
 
+</section>
+<section class="col s-looks">
 <h2>Look library</h2>
 <div class="nowcard">
   <div class="strip" id="nowStrip"></div>
@@ -253,12 +285,20 @@
   <div class="fxlist" id="mvList"></div>
 </div>
 
+</section>
+<section class="col s-manual">
 <h2>Master</h2>
 <input type="range" id="master" min="0" max="100" value="100">
 
-<h2>Manual color (turns autopilot off)</h2>
-<div class="grid4" id="manual"></div>
+<h2 class="hrow">Manual color <button class="gear" id="manBack">Back to autopilot</button></h2>
+<div class="chips" id="manGroups"></div>
+<div class="mangrid" id="manual"></div>
+<div class="huebar" id="hue" title="Tap or drag for any color"><i id="hueDot"></i></div>
+<div class="manrow"><label class="manpick" id="manPickL">Pick<input type="color" id="manPick" value="#ff5a00"></label>
+  <span class="note" id="manNote">Tap a color. It turns autopilot off; Back to autopilot turns it on again.</span></div>
+</section>
 
+</div>
 <p class="note" style="margin-top:18px">Audio input, levels, strobe safety, brightness ceiling and DMX reconnect are on the <a href="/settings" style="color:var(--text)">Settings</a> page.</p>
 
 <script>
@@ -370,12 +410,43 @@ $('arm').onclick = () => api(S && S.sfx.sparks_armed ? 'sparks/disarm' : 'sparks
 let cueKey = '', posKey = '';
 
 
+// ---------------------------------------------------------------- manual colors
+const MANUAL = [['#ff0000','Red'],['#ff3000','Scarlet'],['#ff6a00','Orange'],['#ffb000','Amber'],['#ffe000','Yellow'],['#a0ff00','Lime'],
+  ['#00ff40','Green'],['#00ffb0','Mint'],['#00e0ff','Cyan'],['#0080ff','Sky'],['#0020ff','Blue'],['#5a00ff','Indigo'],
+  ['#9000ff','Purple'],['#d000ff','Violet'],['#ff00c8','Magenta'],['#ff0070','Pink'],['#ffc070','Warm'],['#ffffff','White']];
+let manGroup = '';
+function sendManual(c) {
+  cmd('color', manGroup ? { color: c, group: manGroup } : c);
+  $('manPick').value = c;
+  try { const rec = JSON.parse(localStorage.getItem('lp-recent') || '[]').filter(x => x !== c); rec.unshift(c); localStorage.setItem('lp-recent', JSON.stringify(rec.slice(0, 6))); } catch (e) {}
+}
+function buildManual(s) {
+  $('manual').innerHTML = MANUAL.map(([c, n]) => `<div class="sw" data-c="${c}" style="background:${c}">${n}</div>`).join('');
+  $('manual').onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c; if (c) sendManual(c); };
+  const groups = s.fixture_groups || [];
+  $('manGroups').innerHTML = groups.length > 1 ? ['', ...groups].map(g => `<button data-mg="${g}" class="${g === manGroup ? 'on' : ''}">${g || 'Whole rig'}</button>`).join('') : '';
+  $('manGroups').onclick = e => { const b = e.target.closest('[data-mg]'); if (!b) return; manGroup = b.dataset.mg;
+    document.querySelectorAll('[data-mg]').forEach(x => x.classList.toggle('on', x.dataset.mg === manGroup)); };
+  const hue = $('hue'); let down = false;
+  const pickAt = ev => { const r = hue.getBoundingClientRect(), x = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+    $('hueDot').style.left = (x * 100) + '%';
+    const c = hslHex(x * 360, 100, 50); sendManual(c); };
+  hue.onpointerdown = ev => { down = true; hue.setPointerCapture(ev.pointerId); pickAt(ev); };
+  hue.onpointermove = ev => { if (down) pickAt(ev); };
+  hue.onpointerup = hue.onpointercancel = () => { down = false; };
+  $('manPick').oninput = e => sendManual(e.target.value);
+  $('manBack').onclick = () => cmd('autopilot', true);
+}
+function hslHex(h, s, l) {
+  s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
+  return '#' + f(0) + f(8) + f(4);
+}
 function build(s) {
   $('stage').innerHTML = s.cells.map((_, i) => `<div class="lamp" id="l${i}"></div>`).join('');
   $('styles').innerHTML = `<button id="gv" onclick="cmd('genre_vibe', !(S && S.genre_vibe))">auto<small class="sub">by song</small></button>` +
     s.styles.map(x => `<button data-style="${x}" onclick="cmd('style','${x}')">${(s.style_labels||{})[x]||x}</button>`).join('');
-  const manual = ['#ff0000','#ff5a00','#ffb000','#00ff40','#00c8ff','#0030ff','#9000ff','#ff00a0'];
-  $('manual').innerHTML = manual.map(c => `<div class="sw" style="background:${c}" onclick="cmd('color','${c}')"></div>`).join('');
+  buildManual(s);
   built = true;
 }
 // ---------------------------------------------------------------- look library
@@ -478,6 +549,9 @@ async function poll() {
     const kl = (S.audio || {}).kick_lock || 0;
     $('bpmL').textContent = kl >= 0.6 ? 'BPM · locked' : kl > 0 ? 'BPM · finding' : 'BPM';
     renderHarm();
+    const mc = S.manual_color, manOn = !S.ov.autopilot;
+    document.querySelectorAll('#manual [data-c]').forEach(x => x.classList.toggle('on', manOn && !manGroup && x.dataset.c === mc));
+    $('manBack').style.visibility = manOn ? 'visible' : 'hidden';
     $('eff').textContent = (S.effect_name || S.effect).split(' · ')[0];
     $('beat').textContent = (Math.floor(S.beat) % 4) + 1;
     $('lvl').style.width = Math.round(S.level * 100) + '%';

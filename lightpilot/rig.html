@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>LightPilot Rig Studio</title>
+<script src="/static/lp.js"></script>
 <style>
   #editor h4 { margin:14px 0 6px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim, #8a8a99); }
   .nudge { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
@@ -94,10 +95,13 @@
     aside { border-left:0; border-top:1px solid var(--line); }
     header h1 { font-size:13px; }
   }
+  body.previs aside, body.previs header .btn, body.previs #dirty, body.previs #hint { display:none; }
+  body.previs main { grid-template-columns:1fr; grid-template-rows:1fr; }
 </style>
 <script type="importmap">{ "imports": { "three": "/static/vendor/three.module.min.js" } }</script>
 </head>
 <body>
+<script>if (new URLSearchParams(location.search).has("previs")) document.body.classList.add("previs");</script>
 <header>
   <h1>RIG STUDIO</h1><span class="tag">PRO PREVIEW</span>
   <span class="sp"></span>
@@ -105,7 +109,7 @@
   <button class="btn" id="undo" title="Undo (Cmd/Ctrl+Z)" disabled>&#8630; Undo</button>
   <button class="btn" id="redo" title="Redo (Shift+Cmd/Ctrl+Z)" disabled>&#8631; Redo</button>
   <button class="btn primary" id="apply">Save &amp; apply</button>
-  <a href="/">Controller</a>
+  <span id="lpnav"></span>
 </header>
 <main>
   <div id="view">

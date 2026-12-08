@@ -417,7 +417,9 @@ class Show:
             "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
             "perf": e.perf, "fx_view": e.fx_view,
-            "fixture_groups": sorted({(f.group or "wash") for f in self.fixtures}),
+            "fixture_groups": sorted({(f.group or "wash") for f in self.fixtures if f.profile.is_light or f.profile.is_mover}),
+            "manual_color": "#%02x%02x%02x" % tuple(int(c * 255) for c in e.ov["manual_color"]),
+            "manual_groups": {g: "#%02x%02x%02x" % tuple(int(c * 255) for c in v) for g, v in e.manual_groups.items()},
             "harmony": getattr(e, "harmony", "same"), "harmony_lock": getattr(e, "harmony_lock", None), "history": e.history, "raw_channels": len(self.raw),
             "now_playing": self.now,
             "audio": {k: round(float(self.snap.get(k, 0) or 0), 3) for k in ("agc", "kick_lock", "energy")}

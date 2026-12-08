@@ -180,6 +180,7 @@ class Engine:
         self.blocked_sfx = set()     # machines this venue doesn't allow (fog, haze, sparks, bubbles)
         self.bump_until = {}         # perf button -> monotonic time its bump ends
         self.fx_view = {"blinder": False, "strobe": None}
+        self.manual_groups = {}       # per-group manual colours
         self.bo_level = 0.0          # 0 = lights up, 1 = fully blacked out (fades with perf.blackout.fade)
         self._bo_t = time.monotonic()
         self.last_bpm = 120.0
@@ -418,8 +419,8 @@ class Engine:
         beats_in = beat - self.section_beat
 
         if sec == "manual":
-            for L in looks:
-                L.rgb, L.intensity = self.ov["manual_color"], 1.0
+            for (f, _c), L in zip(self.cells, looks):
+                L.rgb, L.intensity = self.manual_groups.get(f.group or "wash", self.ov["manual_color"]), 1.0
         elif sec == "silence":
             w = PALETTES["warm"]
             for i, L in enumerate(looks):
@@ -904,7 +905,13 @@ class Engine:
                 if self.movement_lock:
                     self.movement = value
             elif action == "color":
-                self.ov["manual_color"] = hx(value)
+                # "#rrggbb" for the whole rig, or {"color": "#rrggbb", "group": name} for one group
+                if isinstance(value, dict) and value.get("group"):
+                    self.manual_groups[str(value["group"])] = hx(str(value["color"]))
+                else:
+                    c = value.get("color") if isinstance(value, dict) else value
+                    self.ov["manual_color"] = hx(str(c))
+                    self.manual_groups = {}
                 self.ov["autopilot"] = False
             elif action == "scene":
                 cue = next((x for x in self.scenes if x["name"] == value), None)
