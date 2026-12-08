@@ -51,6 +51,20 @@ def mover_dmx(f, pan, tilt):
     return pan, tilt
 
 
+def rotation_value(ch, spin: float) -> int:
+    """Gobo / prism rotation channel: 0 = stop, +-1 = fastest clockwise / anticlockwise."""
+    p = {k: v for v, k in ch.presets}
+    if abs(spin) < 0.05 or not p:
+        return p.get("stop", ch.default)
+    d = "cw" if spin > 0 else "ccw"
+    if f"{d}_slow" not in p:
+        d = "ccw" if d == "cw" else "cw"
+        if f"{d}_slow" not in p:
+            return p.get("stop", ch.default)
+    lo, hi = p[f"{d}_slow"], p.get(f"{d}_fast", p[f"{d}_slow"])
+    return max(0, min(255, int(round(lo + (hi - lo) * min(1.0, abs(spin))))))
+
+
 def zoom_value(f):
     """Zoom channel value that gives the fixture's beam angle (Rig Studio), if the profile says how."""
     zr = f.profile.zoom_range
@@ -116,7 +130,17 @@ def build_frames(fixtures, cells, looks, soft_strobe_clock: float, sfx: dict | N
             role = ch.role
             if role == "gobo":
                 gobos = [v for v, k in ch.presets if k == "gobo"]
-                frame[addr] = gobos[L.gobo % len(gobos)] if (L.gobo >= 0 and gobos) else ch.default
+                shakes = [v for v, k in ch.presets if k == "shake"]
+                if L.gobo >= 0 and L.gobo_shake and shakes:
+                    frame[addr] = shakes[L.gobo % len(shakes)]
+                else:
+                    frame[addr] = gobos[L.gobo % len(gobos)] if (L.gobo >= 0 and gobos) else ch.default
+                continue
+            if role in ("gobo_rot", "prism_rot"):
+                frame[addr] = rotation_value(ch, L.gobo_spin if role == "gobo_rot" else L.prism_spin)
+                continue
+            if role == "focus":
+                frame[addr] = ch.default if L.focus is None else max(0, min(255, int(round(L.focus * 255))))
                 continue
             if role == "prism":
                 frame[addr] = ch.on_value if L.prism else ch.off

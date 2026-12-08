@@ -91,6 +91,10 @@ class CellLook:
     zoom: float | None = None    # 0 = widest, 1 = tightest (None: leave the fixture's set beam angle)
     gobo: int = -1               # -1 = open, n = n-th gobo
     prism: bool = False
+    focus: float | None = None   # 0 = soft .. 1 = sharp (None: leave the fixture's focus)
+    gobo_spin: float = 0.0       # -1..1, rotating gobos (0 = still)
+    gobo_shake: bool = False
+    prism_spin: float = 0.0      # -1..1
 
 
 def lerp(a, b, t):
@@ -144,7 +148,8 @@ class Engine:
         self.effects = list(lib.LEGACY_EFFECTS)      # short names kept for old buttons; any library id works
         self.palette_pool = None     # limit autopilot palettes to one category (e.g. "wedding")
         self.movement = "figure8.spread.4"
-        self.beam_look = {"zoom": 0.3, "gobo": -1, "prism": False}   # zoom / gobo / prism for movers
+        self.beam_look = {"zoom": 0.3, "gobo": -1, "prism": False, "spin": 0.0, "shake": False,
+                          "focus": "sharp", "breathe": False, "prism_spin": 0.0, "since": 0.0}   # movers' beam look
         self.movement_lock = None
         self._build_groups()
         self.last_effect_change = 0
@@ -296,28 +301,43 @@ class Engine:
             used.append(lib.EFFECTS[eid]["pattern"])
         if self.group_fx:
             self.effect = self.group_fx[0]
-        self._new_beam_look(sec)
+        self._new_beam_look(sec, a.get("beat", 0.0) if isinstance(a, dict) else 0.0)
         if self.movement_lock:
             self.movement = self.movement_lock
         else:
             self.movement = lib.pick_movement(self.rng, self.section, avoid=self.movement)
         self.last_effect_change = int(a["beat"])
 
-    def _new_beam_look(self, sec):
+    def _new_beam_look(self, sec, beat=0.0):
         """Washes stay wide and open in calm parts; spots throw gobos in the groove; drops go tight,
-        with a prism now and then. Gentle vibes never go fully tight or use the prism."""
+        with a prism now and then. Size breathes with the phrase, gobos rotate or shake, focus goes
+        soft and sharp. Gentle vibes never go fully tight, shake or use the prism."""
         r = self.rng
         gentle = self.style in GENTLE_STYLES
+        wild = self.style in ("rave", "sicko")
+        look = {"spin": 0.0, "shake": False, "focus": "sharp", "breathe": False, "prism_spin": 0.0, "since": beat}
         if sec in ("ambient", "breakdown", "silence"):
-            look = {"zoom": 0.1, "gobo": -1, "prism": False}
+            look.update(zoom=0.1, gobo=r.randint(0, 7) if r.random() < 0.35 else -1, prism=False,
+                        focus="soft", spin=r.choice((-0.15, 0.15)))
         elif sec == "build":
-            look = {"zoom": 0.2, "gobo": -1, "prism": False}          # tightens as the build goes on
+            look.update(zoom=0.2, gobo=-1, prism=False, focus="sharp")       # tightens as the build goes on
         elif sec == "drop":
-            look = {"zoom": 0.6 if gentle else 1.0, "gobo": r.randint(0, 7) if r.random() < 0.6 else -1,
-                    "prism": (not gentle) and r.random() < 0.5}
+            look.update(zoom=0.6 if gentle else 1.0, gobo=r.randint(0, 7) if r.random() < 0.6 else -1,
+                        prism=(not gentle) and r.random() < 0.5)
+            if look["gobo"] >= 0:
+                look["spin"] = r.choice((-1, 1)) * (0.3 if gentle else r.uniform(0.5, 1.0))
+                look["shake"] = wild and r.random() < 0.4
+            if look["prism"]:
+                look["prism_spin"] = r.choice((-1, 1)) * r.uniform(0.3, 0.8)
         else:   # groove
-            look = {"zoom": r.uniform(0.25, 0.55), "gobo": r.randint(0, 7) if r.random() < 0.5 else -1,
-                    "prism": (not gentle) and r.random() < 0.15}
+            look.update(zoom=r.uniform(0.25, 0.55), gobo=r.randint(0, 7) if r.random() < 0.6 else -1,
+                        prism=(not gentle) and r.random() < 0.15, breathe=r.random() < 0.6,
+                        focus=r.choice(("sharp", "sharp", "breathe")))
+            if look["gobo"] >= 0:
+                look["spin"] = r.choice((-1, 1)) * r.uniform(0.15, 0.5 if gentle else 0.7)
+                look["shake"] = (not gentle) and r.random() < 0.15
+            if look["prism"]:
+                look["prism_spin"] = r.choice((-1, 1)) * r.uniform(0.2, 0.5)
         self.beam_look = look
 
     # ---------------------------------------------------------------- render
@@ -387,18 +407,29 @@ class Engine:
             if not f.profile.is_mover:
                 continue
             L = looks[i]
+            k = movers.index(i)
             if sec in ("groove", "drop", "build", "breakdown", "ambient"):
                 mv = lib.MOVEMENTS.get(self.movement, lib.MOVEMENTS["still"])
-                k = movers.index(i)
                 L.pan, L.tilt = lib.movement_cell(mv, k, k / max(1, len(movers) - 1), len(movers),
                                                   beat * sp, rng_ * (0.5 if sec in ("ambient", "breakdown") else 1.0))
             else:
                 L.pan, L.tilt = 0.5, 0.62
             # zoom / gobo / prism follow the music
-            if f.auto_beam and (f.profile.has("zoom") or f.profile.has("gobo") or f.profile.has("prism")):
+            if f.auto_beam and any(f.profile.has(x) for x in ("zoom", "gobo", "prism", "focus", "gobo_rot", "prism_rot")):
                 bl = self.beam_look
-                L.zoom = min(1.0, 0.2 + max(0.0, beats_in) / 32) if sec == "build" else bl["zoom"]
+                if sec == "build":
+                    L.zoom = min(1.0, 0.2 + max(0.0, beats_in) / 32)
+                elif bl.get("breathe"):     # size swells and tightens over 8 beats, neighbours out of step
+                    L.zoom = max(0.0, min(1.0, bl["zoom"] + 0.22 * math.sin(2 * math.pi * (beat / 8 + k * 0.25))))
+                else:
+                    L.zoom = bl["zoom"]
                 L.gobo, L.prism = bl["gobo"], bl["prism"]
+                L.gobo_spin, L.gobo_shake, L.prism_spin = bl.get("spin", 0.0), bl.get("shake", False), bl.get("prism_spin", 0.0)
+                fm = bl.get("focus", "sharp")
+                L.focus = 0.15 if fm == "soft" else (0.55 + 0.4 * math.sin(2 * math.pi * beat / 16) if fm == "breathe" else 0.85)
+                # a fresh gobo every 16 beats in the groove keeps it from going stale
+                if sec == "groove" and bl["gobo"] >= 0 and beat - bl.get("since", 0.0) > 16:
+                    bl["gobo"], bl["since"] = (bl["gobo"] + 1 + self.rng.randint(0, 3)) % 8, beat
             # autopilot moves inside the fixture's position limits (cues/positions are clamped at output)
             L.pan = f.pan_min + L.pan * (f.pan_max - f.pan_min)
             L.tilt = f.tilt_min + L.tilt * (f.tilt_max - f.tilt_min)

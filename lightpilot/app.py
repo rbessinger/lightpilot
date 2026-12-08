@@ -404,7 +404,8 @@ class Show:
             if f.profile.is_mover:
                 pt[f.name] = [round(L.pan, 3), round(L.tilt, 3)]
             if L.zoom is not None and f.name not in beam:
-                beam[f.name] = [round(L.zoom, 2), L.gobo, L.prism]
+                beam[f.name] = [round(L.zoom, 2), L.gobo, L.prism, round(L.gobo_spin, 2),
+                                None if L.focus is None else round(L.focus, 2), L.gobo_shake]
         return {
             "fixtures": per_fx, "pan_tilt": pt, "beam": beam, "scenes": [x["name"] for x in e.scenes], "scene": e.ov.get("scene"),
             "run": [{"name": x["name"], "note": x.get("note", ""), "song": x.get("song", "")} for x in e.scenes],

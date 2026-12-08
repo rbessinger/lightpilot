@@ -591,8 +591,12 @@ function paint() {
       const br = f.beam_range;
       const deg = br && br[0] !== br[1] ? br[1] + (br[0] - br[1]) * bm[0] : (f.beam || 25) * (1.5 - 1.1 * bm[0]);
       if (!o.curBeam || Math.abs(o.curBeam - deg) > 0.4) { o.curBeam = deg; o.lastPt = null; }
-      const tex = bm[2] ? 'prism' : bm[1] >= 0 ? 'gobo' : (o.kind === 'spot' || o.kind === 'beam' ? 'hard' : o.look.tex);
+      const soft = bm[4] != null && bm[4] < 0.3;      // focus pulled soft: the gobo blurs into a wash
+      const tex = bm[2] ? 'prism' : bm[1] >= 0 ? (soft ? 'soft' : 'gobo') : (o.kind === 'spot' || o.kind === 'beam' ? (soft ? 'soft' : 'hard') : o.look.tex);
       if (o.tex !== tex) { o.tex = tex; o.beams.forEach(b => { b.spot.material.map = spotTex[tex]; b.spot.material.needsUpdate = true; }); }
+      // rotating gobos turn the projected pattern; shake wobbles it
+      const spin = (bm[3] || 0) * 0.06 + (bm[5] ? Math.sin(now * 18) * 0.05 : 0);
+      if (spin && (bm[1] >= 0 || bm[2])) o.beams.forEach(b => b.spot.rotateZ(spin));
     }
     if (f.mover && state.pan_tilt?.[f.name]) {
       const pt = state.pan_tilt[f.name], k = pt.join(',');

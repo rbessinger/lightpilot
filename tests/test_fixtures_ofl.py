@@ -211,7 +211,7 @@ def test_gobo_prism_zoom_follow_the_music(tmp_path):
 def test_engine_beam_looks_by_section():
     fx, e = wedding_engine("club")
     e.section = "breakdown"; e._new_beam_look("breakdown")
-    assert e.beam_look == {"zoom": 0.1, "gobo": -1, "prism": False}
+    assert e.beam_look["zoom"] == 0.1 and not e.beam_look["prism"] and e.beam_look["focus"] == "soft"
     e.section = "drop"; e._new_beam_look("drop")
     assert e.beam_look["zoom"] == 1.0
     e.style = "opener"
@@ -232,3 +232,30 @@ def test_run_of_show(server):  # noqa: F811
     post(base + "/api/scene/meta", {"name": name, "song": ""})
     assert "song" not in show.engine.scenes[0]
     assert post(base + "/api/scene/meta", {"name": "nope", "note": "x"})[0] == 400
+
+
+def test_rotating_gobos_focus_and_shake_drive_dmx():
+    from lightpilot.fixtures import load_profile, Fixture
+    from lightpilot.engine import CellLook
+    from lightpilot.output import rotation_value
+    prof = load_profile(os.path.join(ROOT, "profiles", "ofl", "american-dj", "inno-spot-pro.json"))
+    rot = next(c for c in prof.channels if c.role == "gobo_rot")
+    assert rotation_value(rot, 0) == 0
+    assert rotation_value(rot, 1.0) == 128 and rotation_value(rot, 0.1) > 128   # fast end, slow end
+    assert rotation_value(rot, -1.0) == 255
+    assert prof.has("focus")
+
+
+def test_engine_moves_size_focus_and_spins_gobos(snap):
+    from test_engine import wedding_engine
+    fx, e = wedding_engine("club")
+    e.rng.seed(3)
+    seen = set()
+    for n in range(40):
+        e._new_beam_look("groove", n * 4.0)
+        seen.add((e.beam_look["gobo"] >= 0, e.beam_look["spin"] != 0, e.beam_look["breathe"]))
+    assert (True, True, True) in seen
+    e.style = "opener"
+    for n in range(40):
+        e._new_beam_look("drop", 0.0)
+        assert not e.beam_look["shake"] and not e.beam_look["prism"] and e.beam_look["zoom"] <= 0.6

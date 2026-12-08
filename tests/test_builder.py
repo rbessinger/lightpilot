@@ -24,7 +24,7 @@ CH11 Reset"""
 
 def test_reads_a_manual_chart():
     rows = builder.parse_channel_list(MANUAL)
-    assert [r["role"] for r in rows] == ["pan", "pan_fine", "tilt", "tilt_fine", "other", "other", "other",
+    assert [r["role"] for r in rows] == ["pan", "pan_fine", "tilt", "tilt_fine", "other", "other", "gobo",
                                          "strobe", "dimmer", "other", "other"]
     assert rows[7]["label"] == "Strobe"
 

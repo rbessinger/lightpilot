@@ -370,6 +370,25 @@ def _ofl_presets(caps, wheels, key=""):
     return out if len(out) >= 2 and colored else []
 
 
+def _rot_presets(caps):
+    """Rotation channel (gobo or prism): DMX values for stop and slow/fast in each direction."""
+    out = []
+    for c in caps:
+        r = c.get("dmxRange")
+        if not r:
+            continue
+        a, b = str(c.get("speedStart") or c.get("speed") or ""), str(c.get("speedEnd") or c.get("speed") or "")
+        lo, hi = (r[0], r[1]) if "fast" not in a.lower() else (r[1], r[0])
+        if "ccw" in (a + b).lower():
+            out += [(lo, "ccw_slow"), (hi, "ccw_fast")]
+        elif "cw" in (a + b).lower():
+            out += [(lo, "cw_slow"), (hi, "cw_fast")]
+        elif "stop" in (a + b).lower() or c.get("angle") is not None or c.get("angleStart") is not None:
+            if not any(k == "stop" for _v, k in out):
+                out.append((r[0], "stop"))
+    return out if any(k.startswith("cw") or k.startswith("ccw") for _v, k in out) else []
+
+
 def _ofl_channel(spec, cats, wheels=None, key=""):
     """Map one OFL channel to a LightPilot Channel."""
     caps = _ofl_caps(spec)
@@ -411,6 +430,13 @@ def _ofl_channel(spec, cats, wheels=None, key=""):
         ch.default = ch.off
     elif t == "Zoom":
         ch.role = "zoom"
+    elif t == "Focus":
+        ch.role = "focus"
+    elif types & {"WheelSlotRotation", "WheelRotation", "PrismRotation"} and not types & {"WheelSlot", "Prism"} \
+            and _rot_presets(caps):
+        ch.role = "prism_rot" if ("PrismRotation" in types or "prism" in key.lower()) else "gobo_rot"
+        ch.presets = _rot_presets(caps)
+        ch.default = next((v for v, k in ch.presets if k == "stop"), 0)
     elif types & {"WheelSlot", "WheelShake", "WheelRotation"} and "gobo" in str(first.get("wheel") or key).lower():
         ch.role = "gobo"
         slots = (wheels or {}).get(first.get("wheel") or key, {}).get("slots", [])
@@ -421,6 +447,10 @@ def _ofl_channel(spec, cats, wheels=None, key=""):
                 if kind in ("Open", "Gobo") and "dmxRange" in c:
                     r = c["dmxRange"]
                     ch.presets.append(((r[0] + r[1]) // 2, "open" if kind == "Open" else "gobo"))
+            if c.get("type") == "WheelShake" and isinstance(n, (int, float)) and 1 <= n <= len(slots) \
+                    and slots[int(n) - 1].get("type") == "Gobo" and "dmxRange" in c:
+                r = c["dmxRange"]
+                ch.presets.append(((r[0] + r[1]) // 2, "shake"))
         ch.default = next((v for v, k in ch.presets if k == "open"), ch.default)
     elif "Prism" in types:
         ch.role = "prism"
