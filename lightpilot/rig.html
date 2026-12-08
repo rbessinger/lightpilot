@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>LightPilot Rig Studio</title>
 <style>
+  #editor h4 { margin:14px 0 6px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim, #8a8a99); }
+  .nudge { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
   :root { --bg:#0b0b0f; --card:#15151c; --card2:#1c1c25; --line:#2a2a36; --text:#f2f2f5; --dim:#8b8b9a; --accent:#ff3c5a; --ok:#3ddc84; --warn:#ffb020; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px -apple-system, system-ui, sans-serif; }
@@ -113,7 +115,7 @@
       <button class="btn small" data-cam="top">Top</button>
       <button class="btn small" data-cam="persp">3D</button>
     </div>
-    <div id="hint">Drag to orbit, pinch or scroll to zoom. Tap a fixture to select; drag it to move.</div>
+    <div id="hint">Drag to orbit, pinch or scroll to zoom. Tap fixtures to select (tap more to add, Cmd/Ctrl+A for all). Drag to move them together; hold Shift while dragging to raise or lower.</div>
   </div>
   <aside>
     <div class="tabs">
@@ -278,6 +280,7 @@ document.addEventListener('keydown', e => {
   const t = e.target, typing = (t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'search')) || t.tagName === 'TEXTAREA';
   if (typing || !(e.metaKey || e.ctrlKey)) return;
   const k = e.key.toLowerCase();
+  if (k === 'a') { e.preventDefault(); selected = new Set(rig.fixtures.map(f => f.name)); refreshSelection(); return; }
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
   else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
 });
@@ -515,6 +518,7 @@ function buildFixtures() {
   $('hudCount').textContent = `${rig.fixtures.length} fixtures`;
 }
 window.__fx = () => fxObjs;   // for automated checks
+window.__rig = () => ({ rig, selected: [...selected] });
 
 // a moving head's logical pan/tilt (what the engine wants) -> where it physically points.
 // Same steps as the DMX output: position limits, then reverse pan / tilt; hung fixtures move mirrored.
@@ -654,7 +658,13 @@ renderer.domElement.addEventListener('pointerdown', ev => {
   const name = pick(ev);
   if (name) {
     const f = rig.fixtures.find(x => x.name === name);
-    drag = { f, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -f.y), moved:false, name };
+    // drag every selected fixture together; hold Shift to move up and down instead
+    const group = selected.has(name) && selected.size > 1 ? rig.fixtures.filter(x => selected.has(x.name)) : [f];
+    const vertical = ev.shiftKey;
+    const n = new THREE.Vector3(); camera.getWorldDirection(n); n.y = 0; n.normalize();
+    const plane = vertical ? new THREE.Plane().setFromNormalAndCoplanarPoint(n.negate(), new THREE.Vector3(f.x, f.y, f.z))
+                           : new THREE.Plane(new THREE.Vector3(0, 1, 0), -f.y);
+    drag = { f, plane, moved:false, name, vertical, group, start: group.map(g => [g.x, g.y, g.z]), p0: null };
     controls.enabled = false;
   }
 });
@@ -666,8 +676,15 @@ renderer.domElement.addEventListener('pointermove', ev => {
   if (ray.ray.intersectPlane(drag.plane, p) === null) { pick(ev); return; }
   pick(ev);
   if (ray.ray.intersectPlane(drag.plane, p)) {
-    drag.f.x = Math.round(p.x * 10) / 10; drag.f.z = Math.round(p.z * 10) / 10;
-    placeFixture(drag.f); setDirty(true); renderEditor();
+    if (!drag.p0) drag.p0 = p.clone();
+    const d = p.clone().sub(drag.p0), q = v => Math.round(v * 10) / 10;
+    drag.group.forEach((g, i) => {
+      const [x, y, z] = drag.start[i];
+      if (drag.vertical) g.y = Math.max(0, q(y + d.y));
+      else { g.x = q(x + d.x); g.z = q(z + d.z); }
+      placeFixture(g, state?.pan_tilt?.[g.name]);
+    });
+    setDirty(true); renderEditor();
   }
 });
 renderer.domElement.addEventListener('pointerup', ev => {
@@ -785,10 +802,7 @@ function wireMover(f) {
 }
 function renderEditor() {
   const ed = $('editor');
-  if (selected.size !== 1) { ed.innerHTML = selected.size > 1 ? `<h3>${selected.size} fixtures selected</h3>
-    <label>Group for all selected</label><div class="row"><input id="mGroup" list="grpList" placeholder="e.g. truss, floor, left"><button class="btn" id="mGroupSet">Set group</button></div>
-    <datalist id="grpList">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist>
-    <div class="row"><button class="btn" id="spread">Spread evenly across stage</button><button class="btn" id="delSel">Remove</button></div>` : ''; wireMulti(); return; }
+  if (selected.size !== 1) { ed.innerHTML = selected.size > 1 ? multiEditor() : ''; wireMulti(); return; }
   const f = rig.fixtures.find(x => x.name === [...selected][0]); if (!f) return;
   ed.innerHTML = `<h3>Edit ${f.name}</h3><p class="muted" style="margin:-4px 0 8px">${kindLine(f)}</p>
     <div class="grid2">
@@ -830,19 +844,131 @@ function renderEditor() {
     rig.fixtures.push(copy); buildFixtures(); selected = new Set([copy.name]); refreshSelection(); setDirty(true); renderPatch();
   };
 }
+// ---------------------------------------------------------------- bulk editing
+const selFx = () => rig.fixtures.filter(f => selected.has(f.name));
+const r1 = v => Math.round(v * 100) / 100;
+function multiEditor() {
+  const fx = selFx(), movers = fx.filter(f => f.mover);
+  const same = (k, d = '') => fx.every(f => f[k] === fx[0][k]) ? fx[0][k] ?? d : '';
+  return `<h3>${fx.length} fixtures selected</h3>
+    <div class="row" style="flex-wrap:wrap"><button class="btn small" data-sel="all">Select all</button><button class="btn small" data-sel="group">Same group</button>
+      <button class="btn small" data-sel="type">Same type</button><button class="btn small" data-sel="none">Clear</button></div>
+    <h4>Group and name</h4>
+    <div class="row"><input id="mGroup" list="grpList" placeholder="Group, e.g. truss" value="${same('group')}"><button class="btn" id="mGroupSet">Set group</button></div>
+    <datalist id="grpList">${groupNames().map(g => `<option value="${g}">`).join('')}</datalist>
+    <div class="row"><input id="mName" placeholder="Rename, e.g. Spot"><button class="btn" id="mNameSet">Rename 1, 2, 3...</button></div>
+    <h4>Position (meters)</h4>
+    <div class="grid3"><div><label>X</label><input id="mX" type="number" step="0.1" value="${same('x')}" placeholder="mixed"></div>
+      <div><label>Height</label><input id="mY" type="number" step="0.1" value="${same('y')}" placeholder="mixed"></div>
+      <div><label>Z</label><input id="mZ" type="number" step="0.1" value="${same('z')}" placeholder="mixed"></div></div>
+    <p class="muted" style="margin:4px 0">Type a value to set it on every selected fixture. Empty boxes are left alone.</p>
+    <label>Nudge all</label>
+    <div class="nudge"><button class="btn small" data-n="x,-0.1">&larr; X</button><button class="btn small" data-n="x,0.1">X &rarr;</button>
+      <button class="btn small" data-n="y,0.1">&uarr; Up</button><button class="btn small" data-n="y,-0.1">&darr; Down</button>
+      <button class="btn small" data-n="z,0.1">Front</button><button class="btn small" data-n="z,-0.1">Back</button></div>
+    <label>Align</label>
+    <div class="nudge"><button class="btn small" data-al="left">Left</button><button class="btn small" data-al="cx">Center</button><button class="btn small" data-al="right">Right</button>
+      <button class="btn small" data-al="height">Same height</button><button class="btn small" data-al="front">Front line</button><button class="btn small" data-al="back">Back line</button></div>
+    <label>Arrange</label>
+    <div class="nudge"><button class="btn small" id="spread">Across stage</button><button class="btn small" data-ar="gap">Even gap</button>
+      <button class="btn small" data-ar="arc">Arc</button><button class="btn small" data-ar="circle">Circle</button><button class="btn small" data-ar="depth">Front to back</button>
+      <button class="btn small" data-ar="mirror">Mirror L/R</button></div>
+    <div class="row"><label style="margin:0">Gap</label><input id="mGap" type="number" step="0.1" value="1.0" style="width:80px"><span class="muted">m between lights (Even gap)</span></div>
+    <h4>Aim</h4>
+    <label>Tilt <span id="mAimV">${same('aim') === '' ? 'mixed' : Math.round(same('aim')) + '°'}</span></label><input id="mAim" type="range" min="-90" max="90" value="${same('aim') === '' ? 30 : same('aim')}">
+    <label>Direction <span id="mYawV">${same('yaw') === '' ? 'mixed' : Math.round(same('yaw')) + '°'}</span></label><input id="mYaw" type="range" min="-180" max="180" value="${same('yaw') === '' ? 0 : same('yaw')}">
+    <div class="nudge"><button class="btn small" data-aim="center">Point at center</button><button class="btn small" data-aim="fan">Fan out</button><button class="btn small" data-aim="straight">Straight ahead</button></div>
+    <label>Beam angle <span id="mBeamV">${same('beam') === '' ? 'mixed' : Math.round(same('beam')) + '°'}</span></label><input id="mBeam" type="range" min="2" max="90" value="${same('beam') === '' ? 25 : same('beam')}">
+    <h4>Patch</h4>
+    <div class="row"><label style="margin:0">Universe</label><input id="mUni" type="number" min="1" max="64" value="${same('universe') === '' ? '' : same('universe') + 1}" style="width:70px">
+      <label style="margin:0">From address</label><input id="mAddr" type="number" min="1" max="512" value="${Math.min(...fx.map(f => f.address))}" style="width:80px"><button class="btn" id="mPatch">Address in order</button></div>
+    <p class="muted" style="margin:4px 0">Addresses them one after another, left to right, with no gaps or overlaps.</p>
+    ${movers.length ? `<h4>Moving heads (${movers.length})</h4>
+      <label class="chk"><input type="checkbox" data-mb="hung" ${movers.every(f => f.hung) ? 'checked' : ''}> Hung upside down</label>
+      <label class="chk"><input type="checkbox" data-mb="invert_pan" ${movers.every(f => f.invert_pan) ? 'checked' : ''}> Reverse pan</label>
+      <label class="chk"><input type="checkbox" data-mb="invert_tilt" ${movers.every(f => f.invert_tilt) ? 'checked' : ''}> Reverse tilt</label>
+      <label class="chk"><input type="checkbox" data-mb="auto_beam" ${movers.every(f => f.auto_beam !== false) ? 'checked' : ''}> Music drives zoom, focus, gobos and prism</label>
+      <div class="nudge"><button class="btn small" id="mMirrorPan">Mirror pairs (reverse pan on the right side)</button><button class="btn small" id="mCopyLim">Copy limits from first</button></div>` : ''}
+    <div class="row" style="margin-top:12px"><button class="btn" id="mDup">Duplicate all</button><button class="btn" id="delSel">Remove</button></div>`;
+}
 function wireMulti() {
-  if ($('mGroupSet')) $('mGroupSet').onclick = () => {
-    const g = $('mGroup').value.trim(); if (!g) return;
-    rig.fixtures.forEach(f => { if (selected.has(f.name)) f.group = g; });
-    setDirty(true); renderList();
+  if (!$('mGroupSet')) return;
+  const fx = selFx();
+  const done = (rebuild) => { if (rebuild) buildFixtures(); else fx.forEach(f => placeFixture(f, state?.pan_tilt?.[f.name])); setDirty(true); renderList(); renderPatch(); };
+  document.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => {
+    const m = b.dataset.sel, f0 = fx[0];
+    selected = new Set(m === 'none' ? [] : rig.fixtures.filter(f => m === 'all' || (m === 'group' && (f.group || 'wash') === (f0.group || 'wash'))
+      || (m === 'type' && f.profile === f0.profile)).map(f => f.name));
+    refreshSelection();
+  });
+  $('mGroupSet').onclick = () => { const g = $('mGroup').value.trim(); if (g) { fx.forEach(f => f.group = g); done(); renderEditor(); } };
+  $('mNameSet').onclick = () => {
+    const base = $('mName').value.trim(); if (!base) return;
+    const order = [...fx].sort((a, b) => a.x - b.x || a.z - b.z), taken = new Set(rig.fixtures.filter(f => !selected.has(f.name)).map(f => f.name));
+    const names = []; let n = 1;
+    order.forEach(f => { while (taken.has(`${base} ${n}`)) n++; f.name = `${base} ${n}`; names.push(f.name); n++; });
+    selected = new Set(names); done(true); refreshSelection();
   };
-  if ($('delSel')) $('delSel').onclick = () => removeFixtures([...selected]);
-  if ($('spread')) $('spread').onclick = () => {
-    const W = (rig.stage?.width || 10) - 1.5;
-    const fx = rig.fixtures.filter(f => selected.has(f.name)).sort((a, b) => a.x - b.x);
-    fx.forEach((f, i) => { f.x = Math.round((-W / 2 + (fx.length === 1 ? W / 2 : i * W / (fx.length - 1))) * 10) / 10; placeFixture(f); });
-    setDirty(true); renderList();
+  [['mX', 'x'], ['mY', 'y'], ['mZ', 'z']].forEach(([id, k]) => $(id).onchange = e => { if (e.target.value === '') return; fx.forEach(f => f[k] = +e.target.value); done(); });
+  document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.n.split(','); fx.forEach(f => f[k] = r1(f[k] + +d)); done(); });
+  document.querySelectorAll('[data-al]').forEach(b => b.onclick = () => {
+    const xs = fx.map(f => f.x), zs = fx.map(f => f.z), a = b.dataset.al;
+    if (a === 'left') fx.forEach(f => f.x = Math.min(...xs));
+    if (a === 'right') fx.forEach(f => f.x = Math.max(...xs));
+    if (a === 'cx') { const c = (Math.min(...xs) + Math.max(...xs)) / 2; fx.forEach(f => f.x = r1(f.x - c)); }
+    if (a === 'height') fx.forEach(f => f.y = fx[0].y);
+    if (a === 'front') fx.forEach(f => f.z = Math.max(...zs));
+    if (a === 'back') fx.forEach(f => f.z = Math.min(...zs));
+    done();
+  });
+  $('spread').onclick = () => {
+    const W = (rig.stage?.width || 10) - 1.5, o = [...fx].sort((a, b) => a.x - b.x);
+    o.forEach((f, i) => f.x = r1(-W / 2 + (o.length === 1 ? W / 2 : i * W / (o.length - 1)))); done();
   };
+  document.querySelectorAll('[data-ar]').forEach(b => b.onclick = () => {
+    const a = b.dataset.ar, o = [...fx].sort((p, q) => p.x - q.x), n = o.length;
+    const cx = o.reduce((s, f) => s + f.x, 0) / n, cz = o.reduce((s, f) => s + f.z, 0) / n;
+    if (a === 'gap') { const g = +$('mGap').value || 1; o.forEach((f, i) => f.x = r1(cx + (i - (n - 1) / 2) * g)); }
+    if (a === 'arc') { const W = Math.max(2, (o[n - 1].x - o[0].x) || n), R = W * 0.8;
+      o.forEach((f, i) => { const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * 1.6; f.x = r1(cx + R * Math.sin(t)); f.z = r1(cz - R * (1 - Math.cos(t))); f.yaw = Math.round(-t * 57.3 * 0.6); }); }
+    if (a === 'circle') { const R = Math.max(1, n * 0.35);
+      o.forEach((f, i) => { const t = i / n * Math.PI * 2; f.x = r1(cx + R * Math.sin(t)); f.z = r1(cz + R * Math.cos(t)); f.yaw = Math.round(t * 57.3); }); }
+    if (a === 'depth') { const D = (rig.stage?.depth || 6) - 1; o.forEach((f, i) => f.z = r1(D / 2 - (n === 1 ? D / 2 : i * D / (n - 1)))); }
+    if (a === 'mirror') o.forEach(f => { f.x = r1(-f.x); f.yaw = -(f.yaw || 0); });
+    done();
+  });
+  const slide = (id, k, lbl) => $(id).oninput = e => { fx.forEach(f => f[k] = +e.target.value); $(lbl).textContent = e.target.value + '°'; done(); };
+  slide('mAim', 'aim', 'mAimV'); slide('mYaw', 'yaw', 'mYawV'); slide('mBeam', 'beam', 'mBeamV');
+  document.querySelectorAll('[data-aim]').forEach(b => b.onclick = () => {
+    const a = b.dataset.aim, o = [...fx].sort((p, q) => p.x - q.x), n = o.length;
+    if (a === 'center') fx.forEach(f => f.yaw = Math.round(Math.atan2(-f.x, 4 - f.z) * 57.3));
+    if (a === 'fan') o.forEach((f, i) => f.yaw = n === 1 ? 0 : Math.round((i / (n - 1) - 0.5) * 50));
+    if (a === 'straight') fx.forEach(f => f.yaw = 0);
+    done();
+  });
+  $('mPatch').onclick = () => {
+    const uni = $('mUni').value === '' ? null : Math.max(0, +$('mUni').value - 1);
+    let addr = Math.max(1, +$('mAddr').value || 1);
+    const o = [...fx].sort((a, b) => a.x - b.x || a.z - b.z);
+    for (const f of o) {
+      if (uni !== null) f.universe = uni;
+      if (addr + f.footprint - 1 > 512) { flash($('progMsg'), 'Ran out of addresses in this universe.', false); break; }
+      f.address = addr; addr += f.footprint;
+    }
+    done();
+  };
+  document.querySelectorAll('[data-mb]').forEach(c => c.onchange = e => { fx.filter(f => f.mover).forEach(f => f[c.dataset.mb] = e.target.checked); done(c.dataset.mb === 'hung'); });
+  if ($('mMirrorPan')) $('mMirrorPan').onclick = () => { fx.filter(f => f.mover).forEach(f => f.invert_pan = f.x > 0.05); done(); renderEditor(); };
+  if ($('mCopyLim')) $('mCopyLim').onclick = () => {
+    const m = fx.filter(f => f.mover), s0 = m[0];
+    m.forEach(f => Object.assign(f, { pan_min: s0.pan_min ?? 0, pan_max: s0.pan_max ?? 1, tilt_min: s0.tilt_min ?? 0, tilt_max: s0.tilt_max ?? 1 })); done();
+  };
+  $('mDup').onclick = () => {
+    const added = [];
+    fx.forEach(f => { const c = { ...f, name: uniqueName(f.name), z: r1(f.z - 1) }; c.address = nextFree(c.universe, c.footprint); rig.fixtures.push(c); added.push(c.name); });
+    selected = new Set(added); done(true); refreshSelection();
+  };
+  $('delSel').onclick = () => removeFixtures([...selected]);
 }
 function removeFixtures(names) {
   rig.fixtures = rig.fixtures.filter(f => !names.includes(f.name));
