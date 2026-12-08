@@ -55,7 +55,7 @@
   const inFrame = window.self !== window.top;
   const VIEWS = [
     ['/both', 'Rig + Controller'], ['/rig', 'Rig Studio'], ['/', 'Controller'], ['/rig?previs=1', 'Previs only'],
-    ['/show', 'Run of show (MC)'], ['/mapping', 'MIDI and Stream Deck'], ['/settings', 'Settings'], ['/start', 'Start page'],
+    ['/show', 'Run of show (MC)'], ['/mapping', 'MIDI and Stream Deck'], ['/paperwork', 'Plot and patch (PDF)'], ['/settings', 'Settings'], ['/start', 'Start page'],
   ];
   function here() {
     const p = location.pathname.replace(/\/$/, '') || '/';

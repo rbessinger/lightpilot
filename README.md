@@ -21,6 +21,7 @@ LightPilot listens to the music. It finds the beat and the song sections: intro,
 - **Phone, tablet and laptop control** on the same Wi-Fi, for as many devices as you like. Includes a light and dark theme, an optional PIN, and an MC-only run-of-show page.
 - **Console-style buttons:** blinder, strobe and blackout, each set to flash, toggle or bump. You choose what each fixture group does while they're on.
 - **Rig Studio:** a 3D previs that shows fog, haze, CO2, bubbles and sparks. It also covers patching, bulk fixture editing, cues and positions, and load-in checks.
+- **Plot and patch PDF:** a printable light plot, patch list (with DIP switches), address maps and per-fixture channel charts for load-in.
 - **About 200 real fixtures** from the Open Fixture Library, plus GDTF files and a builder that reads a fixture manual's channel list.
 - **Moving heads:** pan/tilt limits, hung and reversed mounting, and zoom that breathes with the phrase. Focus, gobos (rotating and shaking) and prism all follow the music.
 - **Effects machines:** fog (blast thickness, timer, auto on drops), haze and fan, bubbles, armed cold sparks, and CO2 (with a hold cutoff). Per-venue rules can block any of them.

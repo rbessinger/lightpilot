@@ -2,6 +2,7 @@
 
 ## 0.7 (public beta)
 
+- **Plot and patch (print / PDF):** light plot from above, patch list with optional DIP switch patterns, DMX address maps, channel charts per fixture model, and cues. It's in the Patch tab and the view menu.
 - **Bitfocus Companion module:** import `lightpilot-companion.tgz` (Modules, Import module package) for ready-made Stream Deck buttons with live feedback, a button per cue and position, and variables. The source is in `companion-module/`.
 - **Serato history following switched off** (it slowed some DJ laptops during a set). LightPilot runs from Serato's audio out, and auto vibe goes by the music's energy.
 - **Lighter on the computer:** the live state is built once for all open pages, pages poll less in the background, and the 3D previs renders lighter.

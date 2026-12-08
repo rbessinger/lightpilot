@@ -80,6 +80,7 @@ The **view menu** at the top right of every page switches between:
 | Controller | Running the show (phone, tablet or laptop) |
 | Previs only | The 3D stage full screen, for a second screen or a client |
 | Run of show (MC) | A simple GO / Back page for an MC or planner |
+| Plot and patch (PDF) | Printable light plot, patch list, DIP switches, address maps and channel charts |
 | MIDI and Stream Deck | Map a MIDI controller, lay out a Stream Deck, and download the Companion module ([Controllers](CONTROLLERS.md)) |
 | Settings | Global settings |
 | Start page | QR code, updates, stop |
@@ -225,6 +226,18 @@ The same three settings are in the bulk editor.
 - **Load-in check:**
   - **Patch test** lights one fixture at a time, full white, with its name, address and where it should be. Step with **Next**, or let **Auto** step every 2 seconds. If the wrong light comes on, its address is wrong on the fixture.
   - **Channel tester:** pick a fixture to get a slider for every channel, sent straight to DMX. **Release all** (or leaving the page) hands the lights back.
+
+### Plot and patch (print or PDF)
+
+**Plot and patch** prints the paperwork for load-in and for addressing the fixtures in the room. Open it from the Patch tab, or from **Plot and patch (PDF)** in the view menu. It includes:
+
+- **Light plot:** a top view of the stage, with every fixture drawn by type (par, moving head, bar, effects machine) in its group color. Each fixture is labeled with its name, start address and height, plus an arrow for which way it faces and **H** for hung. The audience side, center line and a 1 m scale are marked.
+- **Patch list:** universe, start and end address, optional **DIP switch** pattern (switches 1 to 9, for fixtures set by DIP switches), fixture, make and model, mode, channel count, group, position (X, Z, height), mounting (hung, reverse pan or tilt) and the setup note from the fixture profile. You can sort it by address, name, group, or front to back and left to right.
+- **DMX address maps:** each universe's 512 channels, colored by fixture, with any overlaps in red.
+- **Channel charts:** one per fixture model and mode, listing what every channel does, for checking fixtures or programming them by hand.
+- **Cues and positions:** each cue's fade, effects and MC notes.
+
+Tick the sections you want and pick Letter or A4 (landscape or portrait). Then press **Save as PDF / Print**, and choose **Save as PDF** in the print dialog (on a Mac it's the PDF button at the bottom left). It also works from an iPad.
 
 ### Program tab
 

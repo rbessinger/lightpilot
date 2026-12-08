@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPilot: plot and patch</title>
+<script src="/static/lp.js"></script>
+<style>
+  /* paperwork is always printed black on white, whatever the app theme */
+  :root { --ink:#14141b; --dim:#5d5d6c; --line:#d4d4de; --soft:#f3f3f7; --accent:#ff3c5a; }
+  * { box-sizing:border-box; }
+  html, body { background:#e9e9ef !important; color:var(--ink) !important; }
+  body { margin:0; font:13px -apple-system, "Segoe UI", system-ui, sans-serif; }
+  .bar { position:sticky; top:0; z-index:5; background:#0b0b0f; color:#f2f2f5; display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; }
+  .bar b { letter-spacing:.1em; margin-right:6px; }
+  .bar label { display:flex; gap:5px; align-items:center; font-size:13px; cursor:pointer; }
+  .bar select { background:#16161d; color:#f2f2f5; border:1px solid #2a2a35; border-radius:8px; padding:6px; }
+  .bar button.pdf { margin-left:auto; background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:14px; cursor:pointer; }
+  .bar .lpnav select, .bar .lpnav button { font-size:12px; }
+  .sheet { background:#fff; width:min(1100px, 96vw); margin:18px auto; padding:28px 32px; box-shadow:0 2px 14px rgba(0,0,0,.12); }
+  h1 { font-size:22px; margin:0; }
+  h2 { font-size:13px; letter-spacing:.12em; text-transform:uppercase; margin:0 0 10px; padding-bottom:6px; border-bottom:2px solid var(--ink); }
+  .meta { display:flex; flex-wrap:wrap; gap:6px 22px; color:var(--dim); margin:6px 0 18px; font-size:12px; }
+  .meta b { color:var(--ink); }
+  section { margin-bottom:26px; page-break-inside:auto; }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; }
+  th { text-align:left; font-size:10px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); border-bottom:1.5px solid var(--ink); padding:5px 6px; }
+  td { border-bottom:1px solid var(--line); padding:5px 6px; vertical-align:top; }
+  tr { page-break-inside:avoid; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.mode { max-width:180px; }
+  td.setup { font-size:10.5px; color:var(--dim); max-width:300px; }
+  .addr { font-weight:800; font-size:13px; }
+  .chip { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.25); }
+  .dip { font:10px ui-monospace, Menlo, monospace; letter-spacing:1px; white-space:nowrap; }
+  .dip i { display:inline-block; width:8px; height:11px; border:1px solid #888; margin-right:1px; vertical-align:middle; background:#fff; position:relative; }
+  .dip i.on { background:var(--ink); }
+  .muted { color:var(--dim); }
+  .note { color:var(--dim); font-size:11px; }
+  .plotwrap { border:1px solid var(--line); }
+  .legend { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:11px; color:var(--dim); margin-top:8px; }
+  .legend span { display:flex; align-items:center; gap:5px; }
+  .uni { display:grid; grid-template-columns:repeat(32, 1fr); gap:1px; font-size:7px; margin-bottom:12px; }
+  .uni div { border:1px solid var(--line); height:14px; display:flex; align-items:center; justify-content:center; color:#999; overflow:hidden; }
+  .uni div.used { color:#fff; font-weight:700; }
+  .charts { columns:2 300px; column-gap:26px; }
+  .chart { break-inside:avoid; margin-bottom:16px; }
+  .chart h3 { font-size:13px; margin:0 0 4px; }
+  .chart table td { padding:2px 6px; }
+  .sig { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; margin-top:20px; font-size:11px; color:var(--dim); }
+  .sig div { border-top:1px solid var(--ink); padding-top:4px; }
+  .hidden { display:none !important; }
+  @media print {
+    @page { size: letter landscape; margin: 10mm; }
+    html, body { background:#fff !important; }
+    .bar { display:none; }
+    .sheet { box-shadow:none; margin:0; width:auto; padding:0; }
+    section.newpage { page-break-before:always; }
+    a { color:inherit; text-decoration:none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>PLOT AND PATCH</b>
+  <label><input type="checkbox" data-sec="plot" checked> Light plot</label>
+  <label><input type="checkbox" data-sec="patch" checked> Patch list</label>
+  <label><input type="checkbox" data-sec="dip"> DIP switches</label>
+  <label><input type="checkbox" data-sec="maps" checked> Address maps</label>
+  <label><input type="checkbox" data-sec="charts" checked> Channel charts</label>
+  <label><input type="checkbox" data-sec="cues" checked> Cues</label>
+  <label>Sort <select id="sort"><option value="addr">by address</option><option value="name">by name</option><option value="group">by group</option><option value="pos">left to right</option></select></label>
+  <label>Paper <select id="paper"><option value="letter landscape" selected>Letter, landscape</option><option value="letter">Letter, portrait</option><option value="A4 landscape">A4, landscape</option><option value="A4">A4, portrait</option></select></label>
+  <span id="lpnav"></span>
+  <button class="pdf" id="pdf">Save as PDF / Print</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <h1 id="title">…</h1>
+  <div class="meta" id="meta"></div>
+
+  <section id="s-plot">
+    <h2>Light plot (from above)</h2>
+    <div class="plotwrap"><svg id="plot" width="100%" viewBox="0 0 1000 640"></svg></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section id="s-patch" class="newpage">
+    <h2>Patch list</h2>
+    <table id="patch"></table>
+    <p class="note">Set each fixture to the mode shown and its start address. Positions are meters from the stage center: X is + to the right as seen from the audience, Z is + toward the audience, and H is height.</p>
+  </section>
+
+  <section id="s-maps">
+    <h2>DMX address maps</h2>
+    <div id="maps"></div>
+  </section>
+
+  <section id="s-charts" class="newpage">
+    <h2>Channel charts</h2>
+    <div class="charts" id="charts"></div>
+  </section>
+
+  <section id="s-cues">
+    <h2>Cues and positions</h2>
+    <table id="cues"></table>
+  </section>
+
+  <div class="sig"><div>Rigged by</div><div>Checked by</div><div>Date</div></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let RIG = null, VER = '', VENUE = {};
+const ROLE = {
+  red: 'Red', green: 'Green', blue: 'Blue', white: 'White', amber: 'Amber', uv: 'UV', lime: 'Lime', cyan: 'Cyan',
+  dimmer: 'Dimmer', dimmer_fine: 'Dimmer fine', dimmer_strobe: 'Dimmer / strobe', strobe: 'Strobe / shutter',
+  pan: 'Pan', pan_fine: 'Pan fine', tilt: 'Tilt', tilt_fine: 'Tilt fine', zoom: 'Zoom', focus: 'Focus',
+  gobo: 'Gobo wheel', gobo_rot: 'Gobo rotation', prism: 'Prism', prism_rot: 'Prism rotation', color_wheel: 'Color wheel',
+  fog: 'Fog output', haze: 'Haze output', fan: 'Fan', bubbles: 'Bubbles', sparks: 'Cold sparks fire', sparks_height: 'Spark height',
+  co2: 'CO2 valve', other: '(not used by LightPilot)',
+};
+const KIND = { par: 'Par / wash', wash: 'Moving wash', spot: 'Moving spot', beam: 'Moving beam', bar: 'LED bar', blinder: 'Blinder',
+  strobe: 'Strobe', laser: 'Laser', sfx: 'Effects machine' };
+function grpColor(g) { let h = 0; for (const ch of (g || 'wash')) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h},70%,48%)`; }
+const kindOf = f => (f.light === false && f.mover === false) ? 'sfx' : (f.kind || (f.mover ? 'wash' : 'par'));
+const chName = c => c.label ? c.label + (ROLE[c.role] && !c.label.toLowerCase().includes(c.role.split('_')[0]) && c.role !== 'other' ? ` (${ROLE[c.role]})` : '') : (ROLE[c.role] || c.role);
+
+function dip(addr) {
+  // 9 switches (1, 2, 4 ... 256), switch 1 first; "on" = down on most fixtures
+  let h = '';
+  for (let b = 0; b < 9; b++) h += `<i class="${(addr >> b) & 1 ? 'on' : ''}" title="${1 << b}"></i>`;
+  return `<span class="dip">${h}</span>`;
+}
+
+function sorted() {
+  const f = [...RIG.fixtures], m = $('sort').value;
+  if (m === 'name') return f.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (m === 'group') return f.sort((a, b) => (a.group || '').localeCompare(b.group || '') || a.universe - b.universe || a.address - b.address);
+  if (m === 'pos') return f.sort((a, b) => b.z - a.z || a.x - b.x);
+  return f.sort((a, b) => a.universe - b.universe || a.address - b.address);
+}
+
+function renderHeader() {
+  const f = RIG.fixtures, unis = [...new Set(f.map(x => x.universe))].sort((a, b) => a - b);
+  const chans = f.reduce((s, x) => s + (x.footprint || 0), 0);
+  $('title').textContent = (RIG.name || 'Show') + (VENUE.name ? ' · ' + VENUE.name : '');
+  $('meta').innerHTML = [
+    `<span><b>${f.length}</b> fixtures</span>`, `<span><b>${chans}</b> DMX channels</span>`,
+    `<span>Universe${unis.length > 1 ? 's' : ''} <b>${unis.map(u => u + 1).join(', ') || '1'}</b></span>`,
+    `<span>Printed <b>${new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</b></span>`,
+    `<span>LightPilot ${esc(VER)}</span>`,
+    VENUE.notes ? `<span style="flex-basis:100%">Venue notes: <b>${esc(VENUE.notes)}</b></span>` : '',
+  ].join('');
+  document.title = `${RIG.name || 'Show'} plot and patch`;
+}
+
+function renderPlot() {
+  const st = RIG.stage || {}, W = st.width || 10, D = st.depth || 6;
+  const fx = RIG.fixtures;
+  // fit the stage and every fixture, with a margin and room for the audience label
+  const xs = [-W / 2, W / 2, ...fx.map(f => f.x)], zs = [-D, 0.5, ...fx.map(f => f.z)];
+  const minX = Math.min(...xs) - 1, maxX = Math.max(...xs) + 1, minZ = Math.min(...zs) - 1, maxZ = Math.max(...zs) + 1.6;
+  const VW = 1000, VH = 600, s = Math.min((VW - 40) / (maxX - minX), (VH - 40) / (maxZ - minZ));
+  const ox = 20 + ((VW - 40) - (maxX - minX) * s) / 2, oz = 20 + ((VH - 40) - (maxZ - minZ) * s) / 2;
+  const X = x => ox + (x - minX) * s, Y = z => oz + (z - minZ) * s;
+  let g = '';
+  // 1 m grid
+  for (let x = Math.ceil(minX); x <= maxX; x++) g += `<line x1="${X(x)}" y1="${Y(minZ)}" x2="${X(x)}" y2="${Y(maxZ)}" stroke="#eee" stroke-width="${x === 0 ? 1.6 : 1}"/>`;
+  for (let z = Math.ceil(minZ); z <= maxZ; z++) g += `<line x1="${X(minX)}" y1="${Y(z)}" x2="${X(maxX)}" y2="${Y(z)}" stroke="#eee"/>`;
+  // stage, center line, audience
+  g += `<rect x="${X(-W / 2)}" y="${Y(-D)}" width="${W * s}" height="${D * s}" fill="#f6f6f9" stroke="#14141b" stroke-width="1.5"/>`;
+  g += `<line x1="${X(0)}" y1="${Y(-D)}" x2="${X(0)}" y2="${Y(0)}" stroke="#bbb" stroke-dasharray="6 5"/>`;
+  g += `<text x="${X(0)}" y="${Y(-D) - 6}" text-anchor="middle" font-size="11" fill="#888">BACK WALL · CENTER LINE</text>`;
+  g += `<text x="${X(0)}" y="${Y(maxZ) - 8}" text-anchor="middle" font-size="13" font-weight="700" fill="#14141b" letter-spacing="3">AUDIENCE ▼</text>`;
+  g += `<text x="${X(W / 2) + 4}" y="${Y(0) + 4}" font-size="10" fill="#888">DOWNSTAGE</text>`;
+  // scale bar
+  g += `<line x1="${X(minX) + 6}" y1="${Y(maxZ) - 14}" x2="${X(minX) + 6 + s}" y2="${Y(maxZ) - 14}" stroke="#14141b" stroke-width="2"/><text x="${X(minX) + 6}" y="${Y(maxZ) - 20}" font-size="10">1 m</text>`;
+  // fixtures (higher ones drawn last so truss sits on top)
+  const order = [...fx].sort((a, b) => a.y - b.y);
+  for (const f of order) {
+    const cx = X(f.x), cy = Y(f.z), col = grpColor(f.group), k = kindOf(f), r = 13;
+    const yaw = (f.yaw || 0) * Math.PI / 180;           // 0 = facing the audience (+z)
+    const ax = cx + Math.sin(yaw) * (r + 10), ay = cy + Math.cos(yaw) * (r + 10);
+    let shape;
+    if (k === 'bar') shape = `<rect x="${cx - 22}" y="${cy - 7}" width="44" height="14" rx="3" fill="${col}" stroke="#14141b"/>`;
+    else if (k === 'sfx') shape = `<polygon points="${[0, 1, 2, 3, 4, 5].map(i => `${cx + r * Math.cos(i * Math.PI / 3)},${cy + r * Math.sin(i * Math.PI / 3)}`).join(' ')}" fill="#fff" stroke="${col}" stroke-width="3"/>`;
+    else if (f.mover) shape = `<rect x="${cx - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}" rx="4" fill="#fff" stroke="#14141b"/><circle cx="${cx}" cy="${cy}" r="${r - 4}" fill="${col}" stroke="#14141b"/>`;
+    else if (k === 'blinder' || k === 'strobe') shape = `<rect x="${cx - r}" y="${cy - 9}" width="${2 * r}" height="18" rx="2" fill="${col}" stroke="#14141b"/>`;
+    else shape = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#14141b"/>`;
+    const arrow = k === 'sfx' ? '' : `<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="#14141b" stroke-width="1.4" marker-end="url(#arr)"/>`;
+    const hung = f.hung ? `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">H</text>` : '';
+    g += `<g>${arrow}${shape}${hung}
+      <text x="${cx}" y="${cy - r - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="#14141b" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(f.name)}</text>
+      <text x="${cx}" y="${cy + r + 13}" text-anchor="middle" font-size="10" fill="#14141b" paint-order="stroke" stroke="#fff" stroke-width="3">${f.universe > 0 ? 'U' + (f.universe + 1) + '.' : ''}${f.address} · ${(+f.y).toFixed(1)} m</text></g>`;
+  }
+  $('plot').setAttribute('viewBox', `0 0 ${VW} ${VH}`);
+  $('plot').innerHTML = `<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#14141b"/></marker></defs>` + g;
+  const groups = [...new Set(fx.map(f => f.group || 'wash'))];
+  $('legend').innerHTML = groups.map(gp => `<span><i class="chip" style="background:${grpColor(gp)}"></i>${esc(gp)}</span>`).join('') +
+    '<span>● par / wash</span><span>▣ moving head</span><span>▬ bar / blinder</span><span>⬡ effects machine</span><span>H hung</span><span>→ facing</span><span>Labels: start address · height</span>';
+}
+
+function renderPatch() {
+  const showDip = document.querySelector('[data-sec=dip]').checked;
+  const rows = sorted().map(f => {
+    const end = f.address + (f.footprint || 1) - 1, k = kindOf(f);
+    const mount = [f.hung ? 'hung' : '', f.invert_pan ? 'reverse pan' : '', f.invert_tilt ? 'reverse tilt' : ''].filter(Boolean).join(', ');
+    return `<tr>
+      <td class="num">${f.universe + 1}</td><td class="num addr">${f.address}</td><td class="num">${end}</td>
+      ${showDip ? `<td>${dip(f.address)}</td>` : ''}
+      <td style="white-space:nowrap"><i class="chip" style="background:${grpColor(f.group)}"></i><b>${esc(f.name)}</b></td>
+      <td>${esc(f.maker || '')} ${esc(f.model || f.label || '')} <span class="muted">· ${esc(KIND[k] || k)}</span></td>
+      <td class="mode">${esc((f.profile_mode || f.mode || '').replace(/\s*\(.*\)$/, ''))}</td><td class="num">${f.footprint || ''}</td><td>${esc(f.group || 'wash')}</td>
+      <td class="num">${(+f.x).toFixed(1)}</td><td class="num">${(+f.z).toFixed(1)}</td><td class="num">${(+f.y).toFixed(1)}</td>
+      <td class="setup">${mount ? `<b style="color:var(--ink)">${esc(mount)}</b> ` : ''}${esc(f.note || '')}</td></tr>`;
+  }).join('');
+  $('patch').innerHTML = `<thead><tr><th class="num">Univ</th><th class="num">Start</th><th class="num">End</th>${showDip ? '<th>DIP 1-9 (■ = on)</th>' : ''}
+    <th>Fixture</th><th>Make / model</th><th>Mode</th><th class="num">Ch</th><th>Group</th><th class="num">X</th><th class="num">Z</th><th class="num">H</th><th>Mounting / setup</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+function renderMaps() {
+  const unis = [...new Set(RIG.fixtures.map(f => f.universe))].sort((a, b) => a - b);
+  $('maps').innerHTML = unis.map(u => {
+    const owner = new Array(513).fill(null);
+    RIG.fixtures.filter(f => f.universe === u).forEach(f => { for (let a = f.address; a < f.address + (f.footprint || 1) && a <= 512; a++) owner[a] = owner[a] ? 'CLASH' : f; });
+    let cells = '';
+    for (let a = 1; a <= 512; a++) {
+      const o = owner[a];
+      if (o === 'CLASH') cells += `<div class="used" style="background:#d00" title="overlap">${a}</div>`;
+      else if (o) cells += `<div class="used" style="background:${grpColor(o.group)}" title="${esc(o.name)}">${a === o.address ? a : ''}</div>`;
+      else cells += `<div>${a % 16 === 1 ? a : ''}</div>`;
+    }
+    const used = owner.filter(Boolean).length;
+    return `<div class="muted" style="margin-bottom:4px">Universe ${u + 1}: ${used} of 512 channels used</div><div class="uni">${cells}</div>`;
+  }).join('');
+}
+
+function renderCharts() {
+  const seen = new Map();
+  for (const f of RIG.fixtures) {
+    const key = (f.profile || '') + '|' + (f.mode || '');
+    if (!seen.has(key)) seen.set(key, { f, names: [] });
+    seen.get(key).names.push(f.name);
+  }
+  $('charts').innerHTML = [...seen.values()].map(({ f, names }) => {
+    const ch = f.channels || [];
+    const multiCell = new Set(ch.map(c => c.cell)).size > 1;
+    return `<div class="chart"><h3>${esc(f.maker || '')} ${esc(f.model || f.label)}</h3>
+      <div class="muted" style="margin-bottom:4px">Mode: <b>${esc(f.profile_mode || f.mode || '')}</b> · ${ch.length} channels · used by ${names.length}: ${esc(names.join(', '))}</div>
+      ${f.note ? `<div class="note" style="margin-bottom:4px">${esc(f.note)}</div>` : ''}
+      <table><tbody>${ch.map((c, i) => `<tr><td class="num" style="width:34px"><b>${i + 1}</b></td><td>${esc(chName(c))}${multiCell ? ` <span class="muted">· cell ${c.cell + 1}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  }).join('') || '<p class="muted">No fixtures yet.</p>';
+}
+
+function renderCues() {
+  const sc = RIG.scenes || [], pos = RIG.positions || [];
+  $('cues').innerHTML = `<thead><tr><th class="num">#</th><th>Cue</th><th class="num">Fade</th><th>Fixtures</th><th>Effects</th><th>Note</th></tr></thead><tbody>` +
+    sc.map((c, i) => `<tr><td class="num">${i + 1}</td><td><b>${esc(c.name)}</b></td><td class="num">${c.fade ?? 0}s</td>
+      <td>${Object.keys(c.looks || {}).length || 'all'}</td>
+      <td>${esc(Object.entries(c.sfx || {}).map(([k, v]) => k + (typeof v === 'number' ? ' ' + v : '')).join(', '))}</td>
+      <td>${esc(c.note || '')}</td></tr>`).join('') +
+    (pos.length ? `<tr><td></td><td colspan="5" class="muted"><b>Positions:</b> ${esc(pos.map(p => p.name).join(' · '))}</td></tr>` : '') +
+    (sc.length || pos.length ? '' : '<tr><td colspan="6" class="muted">No cues yet.</td></tr>') + '</tbody>';
+}
+
+function applyToggles() {
+  document.querySelectorAll('[data-sec]').forEach(cb => {
+    const el = cb.dataset.sec === 'dip' ? null : $('s-' + cb.dataset.sec);
+    if (el) el.classList.toggle('hidden', !cb.checked);
+  });
+}
+function renderAll() { renderHeader(); renderPlot(); renderPatch(); renderMaps(); renderCharts(); renderCues(); applyToggles(); }
+document.querySelectorAll('[data-sec]').forEach(cb => cb.onchange = () => { renderPatch(); applyToggles(); });
+$('sort').onchange = renderPatch;
+$('paper').onchange = e => {
+  let st = $('pagesize'); if (!st) { st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
+  st.textContent = `@media print { @page { size: ${e.target.value}; margin: 12mm; } }`;
+};
+$('pdf').onclick = () => window.print();
+
+Promise.all([fetch('/api/rig').then(r => r.json()), fetch('/api/shows').then(r => r.json()).catch(() => ({})), fetch('/api/settings').then(r => r.json()).catch(() => ({}))])
+  .then(([rig, shows, set]) => {
+    RIG = rig; VENUE = shows.venue || rig.venue || {}; VER = set.version || '';
+    if (!RIG.name && shows.current) RIG.name = shows.current.replace(/\.json$/, '').replace(/_/g, ' ');
+    renderAll();
+    if (new URLSearchParams(location.search).has('print')) setTimeout(() => window.print(), 400);
+  });
+</script>
+</body>
+</html>

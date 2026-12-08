@@ -355,6 +355,9 @@ class Show:
                 "zoom": bool(f.profile.zoom_range) or f.profile.has("zoom"),
                 "hung": f.hung, "auto_beam": f.auto_beam, "fx_rules": f.fx_rules, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
                 "pan_min": f.pan_min, "pan_max": f.pan_max, "tilt_min": f.tilt_min, "tilt_max": f.tilt_max,
+                "channels": [{"label": c.label, "role": c.role, "cell": c.cell} for c in f.profile.channels],
+                "maker": f.profile.manufacturer, "model": f.profile.name, "profile_mode": f.profile.mode,
+                "note": getattr(f.profile, "note", ""),
             })
         out["scenes"] = self.engine.scenes
         out["positions"] = self.engine.positions
@@ -813,6 +816,8 @@ def serve(show: Show, port: int):
             elif path in ("/start", "/start/"):
                 self._send(200, page("start.html").replace(b"{{URL}}", f"http://{local_ip()}:{self.server.server_address[1]}".encode()),
                            CTYPES[".html"])
+            elif path in ("/paperwork", "/paperwork/", "/plot"):
+                self._send(200, page("paperwork.html"), CTYPES[".html"])
             elif path in ("/mapping", "/mapping/"):
                 self._send(200, page("mapping.html"), CTYPES[".html"])
             elif path in ("/show", "/show/", "/mc", "/mc/"):

@@ -190,6 +190,8 @@
 
     <section class="panel" id="tab-patch">
       <h3>DMX patch</h3>
+      <div class="row" style="margin:0 0 10px"><a class="btn primary" href="/paperwork" target="_blank" style="text-decoration:none">Plot and patch: print or PDF</a></div>
+      <p class="muted" style="margin:-4px 0 10px">A light plot from above, the patch list (with DIP switches if you need them), address maps and each fixture's channel chart, ready to print or save as a PDF for load-in.</p>
       <div class="row" style="margin-top:0"><label style="margin:0">Universe</label><select id="patchUni" style="width:100px"></select><span class="muted" id="patchUsed"></span></div>
       <div class="patch" id="patchGrid" style="margin-top:10px"></div>
       <div class="legend" id="patchLegend"></div>
@@ -1347,7 +1349,7 @@ function renderScenes() {
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.up; if (i === 0) return;
     const sc = rig.scenes.slice(); [sc[i - 1], sc[i]] = [sc[i], sc[i - 1]];
-    const body = { ...rig, scenes: sc, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, ...f }) => f) };
+    const body = { ...rig, scenes: sc, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, channels, maker, model, profile_mode, note, ...f }) => f) };
     try { const r = await api('/api/rig', body); rig.scenes = r.rig.scenes; renderScenes(); } catch (e) { flash($('progMsg'), e.message, false); }
   });
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => cmd('scene', state?.scene === b.dataset.go ? null : b.dataset.go));
@@ -1363,7 +1365,7 @@ function renderScenes() {
 $('apply').onclick = async () => {
   if (histT) histCommit();
   try {
-    const body = { ...rig, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, kind, beam_range, pan_range, tilt_range, zoom, gobo, prism, ...f }) => f) };
+    const body = { ...rig, fixtures: rig.fixtures.map(({ footprint, cells, label, roles, mover, light, sfx, kind, beam_range, pan_range, tilt_range, zoom, gobo, prism, channels, maker, model, profile_mode, note, ...f }) => f) };
     const r = await api('/api/rig', body);
     rig = r.rig; buildFixtures(); refreshSelection(); renderPatch();
     restoring = true; setDirty(false); restoring = false;

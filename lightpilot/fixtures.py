@@ -31,6 +31,7 @@ class Channel:
     fine_of: int | None = None     # index of the coarse channel this one refines
     on_value: int = 255            # SFX: value sent when active (e.g. a cold spark machine's fire value)
     presets: list = field(default_factory=list)   # color wheel / macro: [(dmx value, (r, g, b))]
+    label: str = ""                # the channel's name in the fixture's manual / profile
 
 
 @dataclass
@@ -50,6 +51,7 @@ class Profile:
     gobo: bool = False
     prism: bool = False
     categories: list = field(default_factory=list)
+    note: str = ""                   # setup note from the profile, e.g. "set the fixture to 6-channel mode"
 
     def infer_kind(self):
         """Best guess for profiles that don't say what they are."""
@@ -107,10 +109,11 @@ def load_json_profile(path: str) -> Profile:
             role=c["role"], cell=c.get("cell", 0), default=c.get("default", 0),
             off=c.get("off", 0), strobe_range=tuple(c.get("strobe", (10, 255))),
             dim_range=tuple(c.get("dim", (0, 255))), open_value=c.get("open", 255),
-            on_value=c.get("on", 255),
+            on_value=c.get("on", 255), label=str(c.get("label") or c.get("name") or ""),
         ))
     pr = Profile(d.get("manufacturer", "Generic"), d.get("name", os.path.basename(path)),
                  d.get("mode", ""), chans, "json")
+    pr.note = str(d.get("note", ""))
     for k in ("kind", "pan_range", "tilt_range", "gobo", "prism"):
         if k in d:
             setattr(pr, k, d[k])
@@ -179,7 +182,7 @@ def load_gdtf_profile(path: str, mode: str | None = None) -> Profile:
         lc = ch.find("LogicalChannel")
         attr = (lc.get("Attribute") if lc is not None else "") or ""
         role = GDTF_ROLE.get(attr.lower(), "other")
-        extra = {}
+        extra = {"label": attr}
         default = _dmx_value(ch.get("Default"))
         if lc is not None:
             funcs = list(lc.iter("ChannelFunction"))
@@ -221,7 +224,7 @@ def load_gdtf_profile(path: str, mode: str | None = None) -> Profile:
         coarse = offsets[0] - 1
         chans[coarse] = Channel(role=role, cell=cell, default=default, **extra)
         for fo in offsets[1:]:
-            chans[fo - 1] = Channel(role=role + "_fine", cell=cell, fine_of=coarse)
+            chans[fo - 1] = Channel(role=role + "_fine", cell=cell, fine_of=coarse, label=(extra.get("label") or role) + " fine")
     return Profile(ft.get("Manufacturer", "?"), ft.get("Name", "?"), dm.get("Name", ""),
                    chans, "gdtf")
 
@@ -540,10 +543,11 @@ def load_ofl_profile(path: str, mode: str | None = None) -> Profile:
             coarse = index_of.get(spec["_fine_of"])
             base = _ofl_channel(spec, cats, d.get("wheels"), key)
             role = base.role + "_fine" if base.role in ("pan", "tilt", "dimmer") else "other"
-            chans.append(Channel(role, cell=pix or 0, fine_of=coarse))
+            chans.append(Channel(role, cell=pix or 0, fine_of=coarse, label=key))
             continue
         ch = _ofl_channel(spec, cats, d.get("wheels"), key)
         ch.cell = pix or 0
+        ch.label = key
         chans.append(ch)
     pr = Profile(d.get("manufacturerKey", os.path.basename(os.path.dirname(path))), d.get("name", "?"),
                  m.get("name", ""), chans, "ofl")
