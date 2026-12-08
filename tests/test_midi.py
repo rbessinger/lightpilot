@@ -54,3 +54,13 @@ def test_relearning_moves_the_mapping(server, tmp_path):  # noqa: F811
 def test_settings_validate_midi():
     s = settings_mod.validate({"midi": {"port": "", "map": [{"key": ["note", 0, 1], "action": "go"}, {"bad": 1}]}})
     assert s["midi"] == {"port": None, "map": [{"key": ["note", 0, 1], "action": "go"}]}
+
+
+
+def test_cues_and_positions_can_be_mapped_and_deck_layout_validates():
+    from lightpilot.midi import valid_action, kind_of
+    from lightpilot import settings as settings_mod
+    assert valid_action("cue:First dance") and valid_action("pos:Home") and not valid_action("cue:") and not valid_action("nope")
+    assert kind_of("cue:x") == "button" and kind_of("master") == "fader"
+    d = settings_mod.validate({"deck": {"model": "mini", "keys": {"0": "go", "5": "blinder", "9": "too_far", "x": "bad"}}})["deck"]
+    assert d == {"model": "mini", "keys": {"0": "go", "5": "blinder"}}

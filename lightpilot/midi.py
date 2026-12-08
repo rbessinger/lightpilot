@@ -26,6 +26,15 @@ ACTIONS = [
 ACTION_KIND = {a: k for a, _l, k in ACTIONS}
 
 
+def valid_action(a) -> bool:
+    """Fixed actions, plus one per cue ("cue:<name>") and per mover position ("pos:<name>")."""
+    return isinstance(a, str) and (a in ACTION_KIND or (a.startswith(("cue:", "pos:")) and len(a) > 4))
+
+
+def kind_of(a) -> str:
+    return ACTION_KIND.get(a, "button")
+
+
 def message_key(msg: dict):
     """('note'|'cc', channel, number), or None for messages we don't map."""
     t = msg.get("type")
@@ -62,7 +71,7 @@ class Midi:
             return []
 
     def configure(self, cfg: dict):
-        self.maps = [m for m in (cfg or {}).get("map", []) if m.get("action") in ACTION_KIND]
+        self.maps = [m for m in (cfg or {}).get("map", []) if valid_action(m.get("action"))]
         port = (cfg or {}).get("port")
         if port != self.port or (port and self.inp is None):
             self.open(port)
@@ -87,7 +96,7 @@ class Midi:
             return False
 
     def learn(self, action):
-        self.learning = action if action in ACTION_KIND else None
+        self.learning = action if valid_action(action) else None
 
     def handle(self, msg: dict):
         key = message_key(msg)
@@ -107,6 +116,7 @@ class Midi:
                 self.save()
                 return
             hits = [m["action"] for m in self.maps if tuple(m["key"]) == key]
+        self.last["actions"] = hits
         for action in hits:
             try:
                 self.dispatch(action, key[0], val)
@@ -116,7 +126,7 @@ class Midi:
     def dispatch(self, action, kind, val):
         from .app import control
         e = self.show.engine
-        if ACTION_KIND[action] == "fader":
+        if kind_of(action) == "fader":
             v = max(0.0, min(1.0, val / 127))
             if action == "master":
                 return e.command("master", v)
@@ -136,6 +146,10 @@ class Midi:
             return e.command("co2", pressed)
         if not pressed:
             return None             # everything else fires once, on the press
+        if action.startswith("cue:"):
+            return control(self.show, ["cue", action[4:]])
+        if action.startswith("pos:"):
+            return control(self.show, ["position", action[4:]])
         if action == "vibe_auto":
             return control(self.show, ["genre_vibe", "1"])
         if action.startswith("vibe_"):
@@ -154,5 +168,7 @@ class Midi:
 
     def status(self) -> dict:
         return {"ports": self.ports(), "port": self.port, "open": self.inp is not None, "learning": self.learning,
-                "last": self.last, "actions": [{"id": a, "label": l, "kind": k} for a, l, k in ACTIONS],
+                "last": self.last, "actions": [{"id": a, "label": l, "kind": k} for a, l, k in ACTIONS]
+                + [{"id": "cue:" + c["name"], "label": "Cue: " + c["name"], "kind": "button"} for c in self.show.engine.scenes]
+                + [{"id": "pos:" + p["name"], "label": "Position: " + p["name"], "kind": "button"} for p in self.show.engine.positions],
                 "map": [{**m, "text": describe(tuple(m["key"]))} for m in self.maps]}

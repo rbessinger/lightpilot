@@ -767,6 +767,8 @@ def serve(show: Show, port: int):
             elif path in ("/start", "/start/"):
                 self._send(200, page("start.html").replace(b"{{URL}}", f"http://{local_ip()}:{self.server.server_address[1]}".encode()),
                            CTYPES[".html"])
+            elif path in ("/mapping", "/mapping/"):
+                self._send(200, page("mapping.html"), CTYPES[".html"])
             elif path in ("/show", "/show/", "/mc", "/mc/"):
                 self._send(200, page("show.html"), CTYPES[".html"])
             elif path in ("/both", "/both/"):
@@ -916,7 +918,7 @@ def serve(show: Show, port: int):
                     show.midi.learn(d.get("action"))
                     return self._json({"ok": True, **show.midi.status()})
                 if path == "/api/midi/clear":
-                    show.midi.maps = [m for m in show.midi.maps if m["action"] != d.get("action")]
+                    show.midi.maps = [m for m in show.midi.maps if d.get("action") != "*" and m["action"] != d.get("action")]
                     show.midi.save()
                     return self._json({"ok": True, **show.midi.status()})
                 if path == "/api/profile/parse":

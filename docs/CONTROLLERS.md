@@ -9,6 +9,13 @@ Everything you can press on the phone controller can also come from hardware:
 
 All of them work at the same time as the phones and tablets, and they all stay in sync.
 
+**The easiest way to set any of this up is the Mapping page:** pick **MIDI and Stream Deck** in the view menu (or open `/mapping`).
+
+- **MIDI tab:** tap an action, then press the pad or move the fader. Every mapped action lights up green when you press its control, so you can check the whole layout by playing the controller.
+- **Stream Deck tab:** lay out your deck visually (Mini, MK.2, Neo, +, XL or Pedal), or start from a starter layout. Then copy each key's address straight into the Stream Deck app. **Try it** fires a key from the page.
+
+The rest of this guide explains the details.
+
 ---
 
 ## MIDI controllers (MIDI learn)
@@ -16,6 +23,8 @@ All of them work at the same time as the phones and tablets, and they all stay i
 Any class-compliant USB MIDI device works: pad controllers (Akai APC Mini, MPD, Novation Launchpad), fader boxes (Korg nanoKONTROL, Launch Control XL), keyboards, and most DJ controllers when they're in MIDI mode.
 
 ### Set it up
+
+The quickest way is the **Mapping page** (above). It works the same as the Settings page:
 
 1. Plug the controller in before or after LightPilot starts.
 2. Open **Settings** (the view menu, or the gear on the controller) and scroll to **MIDI controller**.
@@ -28,7 +37,7 @@ Any class-compliant USB MIDI device works: pad controllers (Akai APC Mini, MPD, 
 
 | Kind | Actions |
 | --- | --- |
-| Buttons (pads, keys) | GO, Back, Back to party, Next look, **Blinder**, **Strobe**, **Blackout**, Fog (hold), Fog 3 s, Bubbles on/off, CO2 (hold), CO2 blast, Autopilot on/off, Stop all effects, Vibe: auto / Intro / Opener / Club / Rave / Sicko Mode |
+| Buttons (pads, keys) | Every cue and every mover position by name, GO, Back, Back to party, Next look, **Blinder**, **Strobe**, **Blackout**, Fog (hold), Fog 3 s, Bubbles on/off, CO2 (hold), CO2 blast, Autopilot on/off, Stop all effects, Vibe: auto / Intro / Opener / Club / Rave / Sicko Mode |
 | Faders and knobs | Master brightness, Haze level, Fog output (blast thickness), Fan speed |
 
 - **Pads behave like the phone buttons.** Blinder, Strobe and Blackout follow their **Button settings** on the controller page: Flash (on while held), Toggle (tap on, tap off) or Bump (on for 1 to 16 beats). Change the behavior there, and the MIDI pad follows without re-learning.
@@ -45,7 +54,15 @@ Any class-compliant USB MIDI device works: pad controllers (Akai APC Mini, MPD, 
 
 ---
 
-## Stream Deck with Bitfocus Companion
+## Stream Deck
+
+There are three ways to connect a Stream Deck. The Mapping page gives you each key's address for all of them:
+
+1. **Stream Deck's own Website action** (no extra software). Drag **System > Website** onto a key, paste the key's address, and tick **GET request in background**. It fires on press only, so set Blinder, Strobe and Blackout to Toggle or Bump.
+2. **The free Web Requests plugin** by BarRaider, from the Elgato Marketplace. It's more reliable than background website requests. Use method GET with the key's address.
+3. **Bitfocus Companion** (below). It gives real press and release, pages, feedback, and a deck plugged into another computer.
+
+### Bitfocus Companion
 
 Companion turns a Stream Deck (or a phone, a tablet, or Stream Deck XL/+/Pedal) into buttons for anything on the network. LightPilot needs no plugin. It uses Companion's generic HTTP or OSC connections.
 

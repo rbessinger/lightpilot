@@ -80,6 +80,7 @@ The **view menu** at the top right of every page switches between:
 | Controller | Running the show (phone, tablet or laptop) |
 | Previs only | The 3D stage full screen, for a second screen or a client |
 | Run of show (MC) | A simple GO / Back page for an MC or planner |
+| MIDI and Stream Deck | Map a MIDI controller and lay out a Stream Deck ([Controllers](CONTROLLERS.md)) |
 | Settings | Global settings |
 | Start page | QR code, updates, stop |
 
@@ -182,6 +183,14 @@ Rig Studio is where you build the rig, address it, and program cues and position
 The fixture list shows each fixture's live color, its **group** tag, its profile and its address. **ID** flashes that fixture white in the room. **Auto-group** sorts fixtures into groups: moving heads, truss, floor uplights, effects machines, and a front line of 4 or more split into outer and inner.
 
 **Edit one fixture:** name, group, universe, address, position (X left/right, height, Z front/back), tilt, direction and beam angle (limited to what that fixture's zoom can do). Moving heads have extra settings ([section 6](#6-moving-heads)). You can also **Duplicate** or **Remove** it.
+
+**When the buttons fire:** each fixture can override what its group does.
+
+- **Blinder:** blinds (default), ignores it, goes dark, or strobes instead.
+- **Strobe:** strobes (default), ignores it, goes dark, or stays full on.
+- **Blackout:** goes dark (default), or stays on. Use this for a house light, aisle light or emergency-path light that must never go out. Blackout still stops cold sparks and CO2.
+
+The same three settings are in the bulk editor.
 
 **Edit many fixtures at once** (select two or more):
 

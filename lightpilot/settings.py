@@ -31,7 +31,9 @@ DEFAULTS = {
     "pin": "",                  # optional PIN for other devices on the network (this computer never needs it)
     "mc_pin": "",               # optional PIN that only opens the run-of-show page
     "auth_secret": "",          # random, made once; signs the login cookies
+    "deck": {"model": "mk2", "keys": {}},   # Stream Deck layout from the Mapping page: key index -> action id
 }
+DECK_MODELS = {"mini": 6, "mk2": 15, "plus": 8, "neo": 8, "xl": 32, "pedal": 3}
 CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
 
@@ -67,6 +69,11 @@ def validate(s: dict) -> dict:
         elif k in ("pin", "mc_pin"):
             v = "".join(ch for ch in str(v or "") if ch.isdigit())[:8]
             out[k] = v if len(v) >= 4 else ""
+        elif k == "deck" and isinstance(v, dict):
+            model = v.get("model") if v.get("model") in DECK_MODELS else "mk2"
+            keys = {str(int(i)): str(a)[:80] for i, a in (v.get("keys") or {}).items()
+                    if str(i).isdigit() and int(i) < DECK_MODELS[model] and a}
+            out[k] = {"model": model, "keys": keys}
         elif k == "auth_secret":
             out[k] = str(v or "")[:64]
         elif k == "default_style":

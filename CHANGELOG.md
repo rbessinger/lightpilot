@@ -2,6 +2,8 @@
 
 ## 0.7 (public beta)
 
+- **Mapping page** for MIDI (tap an action, press a pad; live green highlight) and Stream Deck (visual layout for every model, starter layouts, copy-ready addresses, Try it). Cues and positions can be mapped by name.
+- **Per-fixture button rules:** each fixture can ignore, go dark, or swap behavior on Blinder, Strobe and Blackout, and house or aisle lights can stay on through Blackout.
 - **Open source** under the MIT license. New README, user manual, controllers guide and hardware list, plus issue forms.
 - **Windows support:** installer, Start menu and desktop shortcuts, background running, self-update. CI runs the tests on macOS, Windows and Linux.
 - **Universal USB DMX:** finds interfaces on every OS. Adds uDMX dongles. Reconnect picks up an interface plugged in after launch. USB type can be set by hand.

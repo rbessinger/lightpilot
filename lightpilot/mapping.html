@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPilot: MIDI and Stream Deck</title>
+<script src="/static/lp.js"></script>
+<style>
+  :root { --bg:#0b0b0f; --card:#16161d; --card2:#1d1d26; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; --ok:#3ddc84; --warn:#ffb020; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; padding:14px 16px 60px; max-width:1200px; margin:0 auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  h1 { font-size:18px; letter-spacing:.08em; margin:0; }
+  h2 { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); margin:22px 0 8px; }
+  p.help { color:var(--dim); font-size:13px; line-height:1.5; margin:6px 0; }
+  .tabs { display:flex; gap:6px; margin:10px 0 4px; }
+  .tabs button { flex:1; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text); font-weight:700; font-size:15px; cursor:pointer; }
+  .tabs button.on { background:var(--text); color:var(--bg); border-color:var(--text); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  select, input { background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:14px; }
+  button.b { background:var(--card2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-weight:600; font-size:13px; cursor:pointer; }
+  button.b.pri { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .pill.live { color:var(--ok); border-color:var(--ok); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:8px; }
+  .act { position:relative; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; min-height:72px; transition:background .15s, border-color .15s; }
+  .act b { display:block; font-size:14px; margin-bottom:6px; }
+  .act small { font-size:12px; color:var(--dim); }
+  .act small.m { color:var(--ok); font-weight:600; }
+  .act .x { position:absolute; top:6px; right:6px; border:0; background:none; color:var(--dim); font-size:15px; cursor:pointer; padding:2px 6px; }
+  .act.learn { border-color:var(--warn); background:rgba(255,176,32,.12); animation:pulse 1s infinite; }
+  .act.hit { border-color:var(--ok); background:rgba(61,220,132,.18); }
+  .act.fader b::after { content:' (fader)'; color:var(--dim); font-weight:500; font-size:12px; }
+  @keyframes pulse { 50% { background:rgba(255,176,32,.04); } }
+  .deckwrap { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:16px; align-items:start; }
+  @media (max-width: 900px) { .deckwrap { grid-template-columns:1fr; } }
+  .deck { background:#050507; border-radius:22px; padding:18px; display:grid; gap:10px; border:1px solid var(--line); }
+  .key { aspect-ratio:1; border-radius:12px; background:#1a1a22; border:2px solid #2a2a35; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; font:700 11px -apple-system, system-ui, sans-serif; padding:4px; cursor:pointer; overflow:hidden; line-height:1.2; }
+  .key.sel { border-color:var(--accent); }
+  .key.empty { color:#55556a; font-weight:500; }
+  .key i { font-style:normal; font-size:18px; margin-bottom:3px; }
+  .side h3 { margin:0 0 6px; font-size:15px; }
+  .url { display:flex; gap:6px; align-items:center; margin:6px 0; }
+  .url code { flex:1; font:12px ui-monospace, Menlo, monospace; background:var(--card2); border:1px solid var(--line); border-radius:8px; padding:8px; overflow-x:auto; white-space:nowrap; }
+  .method { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+  .method summary { cursor:pointer; font-weight:700; }
+  ol { padding-left:20px; color:var(--dim); font-size:13px; line-height:1.6; }
+  ol b { color:var(--text); }
+  .hidden { display:none !important; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--bg); padding:8px 14px; border-radius:99px; font-weight:600; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<div class="top"><h1>MIDI AND STREAM DECK</h1><span id="lpnav"></span></div>
+<p class="help">Map buttons, pads and faders to anything in LightPilot. Everything here saves as you go and works alongside the phones and tablets.</p>
+<div class="tabs"><button data-t="midi" class="on">MIDI controller</button><button data-t="deck">Stream Deck</button></div>
+
+<!-- ------------------------------------------------------------ MIDI -->
+<section id="t-midi">
+  <h2>Device</h2>
+  <div class="card">
+    <div class="row"><select id="port" style="flex:1;min-width:200px"></select><span class="pill" id="midiState">…</span></div>
+    <p class="help">Plug in any USB MIDI pad, keyboard, fader box or DJ controller (in MIDI mode) and pick it here. <span id="lastMsg"></span></p>
+  </div>
+  <h2>Map it</h2>
+  <p class="help"><b>Tap an action</b>, then press the pad or move the fader you want for it. Mapped actions light up green when you press their control, so you can check the whole layout by just playing the controller. Blinder, Strobe and Blackout follow their Flash / Toggle / Bump setting from the controller page.</p>
+  <div class="row" style="margin:6px 0 10px"><button class="b" id="clearAll">Clear all mappings</button></div>
+  <div id="midiGroups"></div>
+</section>
+
+<!-- ------------------------------------------------------------ STREAM DECK -->
+<section id="t-deck" class="hidden">
+  <h2>Your Stream Deck</h2>
+  <div class="row">
+    <select id="model">
+      <option value="mini">Stream Deck Mini (6 keys)</option>
+      <option value="mk2">Stream Deck / MK.2 (15 keys)</option>
+      <option value="neo">Stream Deck Neo (8 keys)</option>
+      <option value="plus">Stream Deck + (8 keys)</option>
+      <option value="xl">Stream Deck XL (32 keys)</option>
+      <option value="pedal">Stream Deck Pedal (3)</option>
+    </select>
+    <button class="b" id="starter">Fill with a starter layout</button>
+    <button class="b" id="clearDeck">Clear</button>
+    <button class="b" id="copyAll">Copy all URLs</button>
+  </div>
+  <p class="help">Lay out your deck here: tap a key, pick what it does, then copy its address into the Stream Deck app (three ways to do that on the right). Test any key from here with <b>Try it</b>.</p>
+  <div class="deckwrap">
+    <div>
+      <div class="deck" id="deck"></div>
+      <h2>Actions</h2>
+      <p class="help" id="pickHelp">Tap a key above, then an action here.</p>
+      <div id="deckGroups"></div>
+    </div>
+    <div class="card side" id="side">
+      <h3 id="kTitle">Pick a key</h3>
+      <div id="kBody" class="help">Tap any key on the deck to set it up.</div>
+      <div class="method"><details open><summary>Easiest: Stream Deck's own Website action</summary><ol>
+        <li>In the Stream Deck app, drag <b>System &gt; Website</b> onto the key.</li>
+        <li>Paste the <b>press</b> address into <b>URL</b>.</li>
+        <li>Tick <b>GET request in background</b> (otherwise it opens a browser).</li>
+      </ol><p class="help">It fires on press only, so hold buttons (Blinder, Strobe, Blackout) act on each tap. Set them to <b>Toggle</b> or <b>Bump</b> under Button settings on the controller. Some people find background requests occasionally miss; if so, use one of the options below.</p></details></div>
+      <div class="method"><details><summary>Reliable: the free "Web Requests" plugin</summary><ol>
+        <li>Install <b>Web Requests</b> by BarRaider from the Elgato Marketplace (inside the Stream Deck app).</li>
+        <li>Drag its request action onto the key, method <b>GET</b>, and paste the <b>press</b> address.</li>
+      </ol></details></div>
+      <div class="method"><details><summary>Full control: Bitfocus Companion (free)</summary><ol>
+        <li>Install <a href="https://bitfocus.io/companion" target="_blank" style="color:var(--text)">Companion</a>, and let it take over the Stream Deck.</li>
+        <li>Add a <b>Generic: HTTP Requests</b> connection with base URL <code id="cBase"></code>.</li>
+        <li>On each button, add a <b>GET</b> press action with the <b>path</b>, and for hold buttons a release action with the release path.</li>
+      </ol><p class="help">Real press and release (Flash works), multiple pages, and a Stream Deck on another computer. See the <a href="https://github.com/rbessinger/lightpilot/blob/main/docs/CONTROLLERS.md" target="_blank" style="color:var(--text)">controllers guide</a>.</p></details></div>
+      <p class="help" id="pinNote"></p>
+    </div>
+  </div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let M = null, S = null, ST = null, deck = { model: 'mk2', keys: {} }, selKey = null;
+function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 1400); }
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b));
+  $('t-midi').classList.toggle('hidden', b.dataset.t !== 'midi'); $('t-deck').classList.toggle('hidden', b.dataset.t !== 'deck');
+  history.replaceState(null, '', '#' + b.dataset.t);
+});
+if (location.hash === '#deck') document.querySelector('[data-t=deck]').click();
+
+// ------------------------------------------------------------ catalog (shared by MIDI and the deck)
+// path: one press address; hold: [press, release] for buttons that act while held
+const BASE = [
+  ['Show', [['go', 'GO', '▶', 'go'], ['back', 'Back', '◀', 'back'], ['release', 'Back to party', '⟲', 'release'], ['next', 'Next look', '✦', 'next'],
+            ['autopilot', 'Autopilot on/off', 'A', 'autopilot/toggle'], ['stop', 'Stop all effects', '■', 'stop']]],
+  ['Performance', [['blinder', 'Blinder', '☀', null, ['blinder/press', 'blinder/release']], ['strobe', 'Strobe', '⚡', null, ['strobe/press', 'strobe/release']],
+                   ['blackout', 'Blackout', '●', null, ['blackout/press', 'blackout/release']]]],
+  ['Vibe', [['vibe_auto', 'Auto vibe', '∿', 'vibe/auto'], ['vibe_intro', 'Intro', '1', 'vibe/intro'], ['vibe_opener', 'Opener', '2', 'vibe/opener'],
+            ['vibe_club', 'Club', '3', 'vibe/club'], ['vibe_rave', 'Rave', '4', 'vibe/rave'], ['vibe_sicko', 'Sicko Mode', '5', 'vibe/sicko']]],
+  ['Effects', [['fog', 'Fog (hold)', '☁', null, ['fog/on', 'fog/off']], ['fog_burst', 'Fog 3 s', '☁', 'fog/burst/3'], ['auto_fog', 'Auto fog', '☁', 'autofog/toggle', null, 'deck'],
+               ['bubbles', 'Bubbles on/off', '○', 'bubbles/toggle'], ['co2', 'CO2 (hold)', '❄', null, ['co2/press', 'co2/release']], ['co2_burst', 'CO2 blast', '❄', 'co2/burst'],
+               ['co2_auto', 'Auto CO2', '❄', 'co2/auto/toggle', null, 'deck'], ['haze_0', 'Haze off', '≋', 'haze/0', null, 'deck'], ['haze_40', 'Haze 40%', '≋', 'haze/40', null, 'deck'],
+               ['haze_80', 'Haze 80%', '≋', 'haze/80', null, 'deck'], ['sparks_arm', 'Arm sparks', '✶', 'sparks/arm', null, 'deck'], ['sparks_fire', 'Fire sparks 3 s', '✶', 'sparks/fire/3', null, 'deck']]],
+  ['Faders and knobs', [['master', 'Master', '◐', 'master/100', null, 'midi', 'fader'], ['haze', 'Haze level', '≋', null, null, 'midi', 'fader'],
+                        ['fog_level', 'Fog blast thickness', '☁', null, null, 'midi', 'fader'], ['fan', 'Fan speed', '✇', null, null, 'midi', 'fader'],
+                        ['master_full', 'Master 100%', '◐', 'master/100', null, 'deck'], ['master_half', 'Master 50%', '◑', 'master/50', null, 'deck']]],
+];
+function catalog() {
+  const cues = (ST?.cues || []).map(n => ['cue:' + n, n, '★', 'cue/' + encodeURIComponent(n)]);
+  const pos = (ST?.positions || []).map(n => ['pos:' + n, n, '⌖', 'position/' + encodeURIComponent(n)]);
+  if (pos.length) pos.push(['pos_release', 'Release position', '⌖', 'position/release', null, 'deck']);
+  return [...BASE, ['Cues', cues], ['Positions', pos]].filter(([, a]) => a.length);
+}
+const findAct = id => { for (const [, acts] of catalog()) for (const a of acts) if (a[0] === id) return a; return null; };
+const apiBase = () => ((S && S.url) || `${location.protocol}//${location.host}`) + "/api/";
+const pinQ = () => S?.settings?.pin ? '?pin=' + S.settings.pin : '';
+function paths(a) { return a[4] ? { press: a[4][0], release: a[4][1] } : a[3] ? { press: a[3] } : null; }
+
+// ------------------------------------------------------------ MIDI
+async function midiPost(path, body) {
+  const r = await fetch(path, { method: 'POST', body: JSON.stringify(body || {}) }); M = await r.json(); renderMidi();
+}
+function renderMidi() {
+  if (!M) return;
+  const ports = M.ports || [];
+  if (document.activeElement !== $('port'))
+    $('port').innerHTML = '<option value="">No MIDI device</option>' + ports.map(p => `<option ${p === M.port ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  $('midiState').textContent = M.open ? 'listening' : ports.length ? 'not connected' : 'no devices found';
+  $('midiState').classList.toggle('live', !!M.open);
+  $('lastMsg').textContent = M.last ? `Last received: ${M.last.text}.` : '';
+  const mapped = {}; (M.map || []).forEach(m => mapped[m.action] = m.text);
+  const hot = M.last && Date.now() / 1000 - M.last.t < 0.6 ? new Set(M.last.actions || []) : new Set();
+  const groups = catalog().map(([g, acts]) => [g, acts.filter(a => a[5] !== 'deck')]).filter(([, a]) => a.length);
+  const html = groups.map(([g, acts]) => `<h2>${g}</h2><div class="grid">` + acts.map(a => `
+    <div class="act ${a[6] === 'fader' ? 'fader' : ''} ${M.learning === a[0] ? 'learn' : ''} ${hot.has(a[0]) ? 'hit' : ''}" data-a="${esc(a[0])}">
+      <b>${esc(a[1])}</b>
+      ${M.learning === a[0] ? '<small>Press a pad or move a fader…</small>' : mapped[a[0]] ? `<small class="m">${esc(mapped[a[0]])}</small><button class="x" data-clear="${esc(a[0])}" title="Clear">✕</button>` : '<small>Not mapped</small>'}
+    </div>`).join('') + '</div>').join('');
+  if (html !== renderMidi.last) { $('midiGroups').innerHTML = html; renderMidi.last = html; }
+}
+$('midiGroups').onclick = e => {
+  const c = e.target.closest('[data-clear]');
+  if (c) { e.stopPropagation(); return midiPost('/api/midi/clear', { action: c.dataset.clear }); }
+  const a = e.target.closest('[data-a]'); if (!a) return;
+  midiPost('/api/midi/learn', { action: M.learning === a.dataset.a ? null : a.dataset.a });
+};
+$('port').onchange = e => midiPost('/api/midi', { port: e.target.value });
+$('clearAll').onclick = () => { if (confirm('Clear every MIDI mapping?')) midiPost('/api/midi/clear', { action: '*' }); };
+
+// ------------------------------------------------------------ Stream Deck
+const MODELS = { mini: [3, 6], mk2: [5, 15], neo: [4, 8], plus: [4, 8], xl: [8, 32], pedal: [3, 3] };
+const STARTERS = {
+  mini: ['go', 'blinder', 'strobe', 'back', 'blackout', 'release'],
+  mk2: ['go', 'back', 'release', 'next', 'stop', 'blinder', 'strobe', 'blackout', 'fog_burst', 'co2_burst', 'vibe_opener', 'vibe_club', 'vibe_rave', 'vibe_sicko', 'vibe_auto'],
+  neo: ['go', 'back', 'blinder', 'strobe', 'release', 'next', 'blackout', 'fog_burst'],
+  plus: ['go', 'back', 'blinder', 'strobe', 'release', 'next', 'blackout', 'fog_burst'],
+  xl: ['go', 'back', 'release', 'next', 'autopilot', 'stop', 'master_full', 'master_half', 'blinder', 'strobe', 'blackout', 'fog', 'fog_burst', 'auto_fog', 'haze_40', 'haze_0',
+       'vibe_auto', 'vibe_intro', 'vibe_opener', 'vibe_club', 'vibe_rave', 'vibe_sicko', 'co2_burst', 'co2_auto', 'bubbles', 'sparks_arm', 'sparks_fire', 'pos_release'],
+  pedal: ['back', 'go', 'blinder'],
+};
+async function saveDeck() {
+  await fetch('/api/settings', { method: 'POST', body: JSON.stringify({ deck }) });
+}
+function renderDeck() {
+  const [cols, n] = MODELS[deck.model] || MODELS.mk2;
+  $('model').value = deck.model;
+  $('deck').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  $('deck').style.maxWidth = (cols * 96) + 'px';
+  let h = '';
+  for (let i = 0; i < n; i++) {
+    const a = findAct(deck.keys[i]);
+    h += a ? `<div class="key ${selKey === i ? 'sel' : ''}" data-k="${i}"><i>${a[2]}</i>${esc(a[1])}</div>`
+           : `<div class="key empty ${selKey === i ? 'sel' : ''}" data-k="${i}">${deck.keys[i] ? 'missing' : '+'}</div>`;
+  }
+  $('deck').innerHTML = h;
+  const groups = catalog().map(([g, acts]) => [g, acts.filter(a => a[5] !== 'midi')]).filter(([, a]) => a.length);
+  $('deckGroups').innerHTML = groups.map(([g, acts]) => `<h2>${g}</h2><div class="grid">` + acts.map(a =>
+    `<div class="act" data-d="${esc(a[0])}"><b>${a[2]} ${esc(a[1])}</b><small>${a[4] ? 'hold or tap' : 'tap'}</small></div>`).join('') + '</div>').join('');
+  $('pickHelp').textContent = selKey === null ? 'Tap a key above, then an action here.' : `Pick what key ${selKey + 1} does.`;
+  renderSide();
+}
+function renderSide() {
+  $('cBase').textContent = apiBase();
+  $('pinNote').textContent = S?.settings?.pin ? 'A control PIN is set, so every address includes ?pin=… (already added below).' : '';
+  if (selKey === null) { $('kTitle').textContent = 'Pick a key'; $('kBody').innerHTML = 'Tap any key on the deck to set it up.'; return; }
+  const a = findAct(deck.keys[selKey]);
+  $('kTitle').textContent = `Key ${selKey + 1}` + (a ? `: ${a[1]}` : '');
+  if (!a) { $('kBody').innerHTML = 'Pick an action from the list.'; return; }
+  const p = paths(a), q = pinQ();
+  $('kBody').innerHTML = `
+    <div>Press address</div><div class="url"><code>${esc(apiBase() + p.press + q)}</code><button class="b" data-copy="${esc(apiBase() + p.press + q)}">Copy</button></div>
+    ${p.release ? `<div>Release address (Companion)</div><div class="url"><code>${esc(apiBase() + p.release + q)}</code><button class="b" data-copy="${esc(apiBase() + p.release + q)}">Copy</button></div>` : ''}
+    <div>Companion path</div><div class="url"><code>${esc(p.press + q)}</code><button class="b" data-copy="${esc(p.press + q)}">Copy</button></div>
+    <div class="row" style="margin-top:8px"><button class="b pri" id="tryIt">Try it</button><button class="b" id="unset">Empty this key</button></div>`;
+  $('tryIt').onclick = async () => {
+    await fetch('/api/' + p.press); if (p.release) setTimeout(() => fetch('/api/' + p.release), 600); toast('Sent: ' + a[1]);
+  };
+  $('unset').onclick = () => { delete deck.keys[selKey]; saveDeck(); renderDeck(); };
+}
+$('deck').onclick = e => { const k = e.target.closest('[data-k]'); if (!k) return; selKey = +k.dataset.k; renderDeck(); };
+$('deckGroups').onclick = e => {
+  const d = e.target.closest('[data-d]'); if (!d) return;
+  if (selKey === null) { toast('Tap a key on the deck first'); return; }
+  deck.keys[selKey] = d.dataset.d; saveDeck();
+  const n = MODELS[deck.model][1]; if (selKey < n - 1 && !deck.keys[selKey + 1]) selKey++;   // move on to the next empty key
+  renderDeck();
+};
+document.body.addEventListener('click', e => {
+  const c = e.target.closest('[data-copy]'); if (!c) return;
+  navigator.clipboard?.writeText(c.dataset.copy).then(() => toast('Copied'), () => toast('Copy failed: select it by hand'));
+});
+$('model').onchange = e => { deck.model = e.target.value; const n = MODELS[deck.model][1]; Object.keys(deck.keys).forEach(k => { if (+k >= n) delete deck.keys[k]; }); selKey = null; saveDeck(); renderDeck(); };
+$('starter').onclick = () => {
+  deck.keys = {}; (STARTERS[deck.model] || []).forEach((a, i) => { if (findAct(a)) deck.keys[i] = a; });
+  (ST?.cues || []).forEach(c => { const n = MODELS[deck.model][1]; for (let i = 0; i < n; i++) if (!deck.keys[i]) { deck.keys[i] = 'cue:' + c; break; } });
+  saveDeck(); renderDeck();
+};
+$('clearDeck').onclick = () => { if (confirm('Empty every key?')) { deck.keys = {}; saveDeck(); renderDeck(); } };
+$('copyAll').onclick = () => {
+  const n = MODELS[deck.model][1], q = pinQ(), lines = [];
+  for (let i = 0; i < n; i++) { const a = findAct(deck.keys[i]); if (!a) continue; const p = paths(a);
+    lines.push(`Key ${i + 1} ${a[1]}: ${apiBase() + p.press + q}` + (p.release ? `  (release: ${apiBase() + p.release + q})` : '')); }
+  navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('Copied ' + lines.length + ' keys'));
+};
+
+// ------------------------------------------------------------ load + live updates
+async function load() {
+  [S, ST, M] = await Promise.all([fetch('/api/settings').then(r => r.json()), fetch('/api/status').then(r => r.json()), fetch('/api/midi').then(r => r.json())]);
+  deck = S.settings.deck || deck; if (!deck.keys) deck.keys = {};
+  renderMidi(); renderDeck();
+}
+async function poll() {
+  try { M = await (await fetch('/api/midi')).json(); renderMidi(); } catch (e) {}
+  setTimeout(poll, M && M.learning ? 150 : 300);
+}
+load().then(poll);
+</script>
+</body>
+</html>
