@@ -18,6 +18,9 @@ ACTIONS = [
     ("autopilot", "Autopilot on/off", "button"), ("stop", "Stop all effects", "button"),
     ("master", "Master brightness", "fader"), ("haze", "Haze level", "fader"),
     ("fog_level", "Fog output", "fader"), ("fan", "Fan speed", "fader"),
+    ("vibe_auto", "Vibe: auto (by song)", "button"), ("vibe_intro", "Vibe: Intro", "button"),
+    ("vibe_opener", "Vibe: Opener", "button"), ("vibe_club", "Vibe: Club", "button"),
+    ("vibe_rave", "Vibe: Rave", "button"), ("vibe_sicko", "Vibe: Sicko Mode", "button"),
 ]
 ACTION_KIND = {a: k for a, _l, k in ACTIONS}
 
@@ -130,6 +133,10 @@ class Midi:
             return e.command("fog", pressed)
         if not pressed:
             return None             # everything else fires once, on the press
+        if action == "vibe_auto":
+            return control(self.show, ["genre_vibe", "1"])
+        if action.startswith("vibe_"):
+            return control(self.show, ["style", action[5:]])
         table = {"go": ["go"], "back": ["back"], "release": ["release"], "next": ["next"],
                  "fog_burst": ["fog", "burst", "3"], "bubbles": ["bubbles", "toggle"],
                  "autopilot": ["autopilot", "toggle"], "stop": ["stop"]}

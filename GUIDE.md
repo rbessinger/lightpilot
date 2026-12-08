@@ -99,7 +99,7 @@ HTTP base: `http://<LightPilot Mac IP>:8080/api/` · OSC: UDP port `9000`, addre
 | Stop all effects | `stop` | `/lightpilot/stop` |
 | Blackout / blinder / strobe, using the button's Flash/Toggle/Bump setting | `blinder/press` on press + `blinder/release` on release (same for `strobe`, `blackout`) | `/lightpilot/blinder/press` |
 | Blackout / blinder / strobe, forced | `blackout/toggle`, `blinder/on`, `blinder/off`, `strobe/on`, `strobe/off` | `/lightpilot/blackout/toggle` |
-| Vibe | `style/wedding` (chill, wedding, club, rave) | `/lightpilot/style wedding` |
+| Vibe | `style/opener` (intro, opener, club, rave, sicko, or auto) | `/lightpilot/style opener` |
 | Autopilot | `autopilot/toggle` | `/lightpilot/autopilot/toggle` |
 | Master | `master/80` | `/lightpilot/master 80` |
 | Status for feedback | `status` (JSON: cue, next_cue, section, bpm, sparks_armed, fog, haze, bubbles...) | |

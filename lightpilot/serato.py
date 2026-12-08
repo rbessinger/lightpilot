@@ -107,13 +107,15 @@ def energy_for(genre: str | None, bpm: float | None) -> str:
 def vibe_for(genre: str | None, bpm: float | None, base: str) -> str:
     """Pick a vibe for this song, staying in the family of the event's starting vibe."""
     e = energy_for(genre, bpm)
+    from .engine import norm_style
     table = {
-        "wedding": {"calm": "chill", "party": "wedding", "peak": "wedding"},
-        "club": {"calm": "chill", "party": "club", "peak": "rave"},
+        "intro": {"calm": "intro", "party": "intro", "peak": "opener"},
+        "opener": {"calm": "intro", "party": "opener", "peak": "opener"},
+        "club": {"calm": "opener", "party": "club", "peak": "rave"},
         "rave": {"calm": "club", "party": "rave", "peak": "rave"},
-        "chill": {"calm": "chill", "party": "chill", "peak": "club"},
+        "sicko": {"calm": "rave", "party": "sicko", "peak": "sicko"},
     }
-    return table.get(base, table["club"])[e]
+    return table[norm_style(base)][e]
 
 
 class SeratoWatcher:

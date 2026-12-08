@@ -28,6 +28,8 @@
   .venue { font-size:12px; color:var(--dim); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:10px; line-height:1.45; }
   .venue b { color:var(--text); }
   .grid5 { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .grid3v { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .grid3v button { padding:14px 2px; font-size:14px; }
   .grid5 button { padding:14px 2px; font-size:13px; }
   .np { display:flex; gap:10px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 12px; margin:-4px 0 12px; }
   .np > span { font-size:20px; color:var(--accent); }
@@ -205,7 +207,7 @@
 </div>
 
 <h2>Vibe</h2>
-<div class="grid5" id="styles"></div>
+<div class="grid3v" id="styles"></div>
 
 <h2>Look library</h2>
 <div class="nowcard">
@@ -341,7 +343,7 @@ let cueKey = '', posKey = '';
 function build(s) {
   $('stage').innerHTML = s.cells.map((_, i) => `<div class="lamp" id="l${i}"></div>`).join('');
   $('styles').innerHTML = `<button id="gv" onclick="cmd('genre_vibe', !(S && S.genre_vibe))">auto<small class="sub">by song</small></button>` +
-    s.styles.map(x => `<button data-style="${x}" onclick="cmd('style','${x}')">${x}</button>`).join('');
+    s.styles.map(x => `<button data-style="${x}" onclick="cmd('style','${x}')">${(s.style_labels||{})[x]||x}</button>`).join('');
   const manual = ['#ff0000','#ff5a00','#ffb000','#00ff40','#00c8ff','#0030ff','#9000ff','#ff00a0'];
   $('manual').innerHTML = manual.map(c => `<div class="sw" style="background:${c}" onclick="cmd('color','${c}')"></div>`).join('');
   built = true;

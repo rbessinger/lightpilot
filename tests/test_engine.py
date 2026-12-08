@@ -16,7 +16,7 @@ SHOWS = os.path.join(ROOT, "shows")
 WED = os.path.join(SHOWS, "wedding_demo.json")
 
 
-def wedding_engine(style="wedding"):
+def wedding_engine(style="opener"):
     fx = load_patch(WED)
     doc = json.load(open(WED))
     e = Engine(fx, style)
@@ -65,8 +65,8 @@ def test_every_style_keeps_values_valid_and_respects_strobe_budget(track, style)
         for fr in frames.values():
             assert len(fr) == 512
     play(audio, e, fx, check=check)
-    if style == "chill":
-        assert seen["strobe"] == 0, "chill must never strobe"
+    if style == "intro":
+        assert seen["strobe"] == 0, "intro must never strobe"
     else:
         assert seen["strobe"] > 0
 
@@ -156,7 +156,7 @@ def test_cue_list_go_back_release_and_fade(snap):
     start = e.render(snap)[i].intensity
     time.sleep(3.2)
     end = e.render(snap)[i].intensity
-    assert end == pytest.approx(0.35 * STYLES["wedding"]["bright"] / STYLES["wedding"]["bright"], abs=0.02)
+    assert end == pytest.approx(0.35 * STYLES["opener"]["bright"] / STYLES["opener"]["bright"], abs=0.02)
     assert abs(start - end) > 0.1
     e.command("release")
     assert e.ov["scene"] is None
@@ -197,7 +197,7 @@ def test_identify_and_overrides(snap):
     e.command("master", 5)                   # clamped
     assert e.ov["master"] == 1
     e.command("style", "not-a-style")        # ignored
-    assert e.style == "wedding"
+    assert e.style == "opener"
 
 
 def test_all_commands_smoke(snap):
@@ -236,3 +236,14 @@ def test_render_speed_large_rig(snap):
         build_frames(fx, e.cells, e.render(snap), 0, e.sfx_levels())
     per_frame = (time.perf_counter() - t0) / 200
     assert per_frame < 0.012, f"{per_frame * 1000:.1f} ms per frame for 240 fixtures (budget 25 ms at 40 fps)"
+
+
+def test_old_vibe_names_map_to_new():
+    from lightpilot.engine import norm_style, STYLES
+    assert list(STYLES) == ["intro", "opener", "club", "rave", "sicko"]
+    assert norm_style("wedding") == "opener" and norm_style("chill") == "intro"
+    assert norm_style("Sicko Mode") == "sicko" and norm_style("nonsense") == "club"
+    _, e = wedding_engine("wedding")
+    assert e.style == "opener"
+    e.command("style", "chill")
+    assert e.style == "intro"

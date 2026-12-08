@@ -124,11 +124,13 @@ _CURATED = [
 
 # style -> palette tags the autopilot prefers (first tag list = groove/drop, second = calm sections)
 STYLE_TAGS = {
-    "chill": ({"analogous", "pastel", "cool", "deep", "nature", "soft", "gradient"}, {"pastel", "soft", "cool", "mono"}),
-    "wedding": ({"wedding", "warm", "romantic", "analogous", "pastel", "club", "retro"}, {"wedding", "soft", "warm"}),
+    "intro": ({"analogous", "pastel", "cool", "deep", "nature", "soft", "gradient"}, {"pastel", "soft", "cool", "mono"}),
+    "opener": ({"wedding", "warm", "romantic", "analogous", "pastel", "club", "retro"}, {"wedding", "soft", "warm"}),
     "club": ({"festival", "neon", "complementary", "split", "club", "retro", "duo", "triad"}, {"deep", "analogous", "mono", "club"}),
     "rave": ({"festival", "neon", "complementary", "triad", "square", "ice", "rainbow"}, {"deep", "mono", "cool"}),
+    "sicko": ({"festival", "neon", "complementary", "square", "ice", "rainbow", "duo"}, {"deep", "mono", "neon"}),
 }
+STYLE_TAGS["chill"], STYLE_TAGS["wedding"] = STYLE_TAGS["intro"], STYLE_TAGS["opener"]   # older names
 
 CATEGORY_ORDER = ["festival", "neon", "wedding", "warm", "cool", "pastel", "deep", "club", "retro", "nature",
                   "seasonal", "sports", "rainbow", "ice", "mono", "analogous", "duo", "complementary", "split",
@@ -204,7 +206,7 @@ def pick_palette(rng, style, section, avoid=None, pool=None):
     else:
         tags = calm if section in ("ambient", "breakdown", "silence") else busy
         cands = [p for p in PALETTES.values() if p["tags"] & tags]
-    if section == "drop" and style in ("club", "rave"):
+    if section == "drop" and style in ("club", "rave", "sicko"):
         hi = [p for p in cands if p["contrast"] >= 0.5]
         cands = hi or cands
     if section in ("ambient", "breakdown"):
@@ -279,11 +281,13 @@ def effect_categories():
 
 
 SECTION_ENERGY = {  # (min, max) energy the autopilot uses per section, per style
-    "chill": {"ambient": (1, 1), "breakdown": (1, 1), "groove": (1, 2), "drop": (1, 2)},
-    "wedding": {"ambient": (1, 1), "breakdown": (1, 1), "groove": (1, 2), "drop": (2, 3)},
+    "intro": {"ambient": (1, 1), "breakdown": (1, 1), "groove": (1, 1), "drop": (1, 2)},
+    "opener": {"ambient": (1, 1), "breakdown": (1, 1), "groove": (1, 2), "drop": (2, 3)},
     "club": {"ambient": (1, 1), "breakdown": (1, 1), "groove": (2, 3), "drop": (3, 3)},
     "rave": {"ambient": (1, 2), "breakdown": (1, 2), "groove": (2, 3), "drop": (3, 3)},
+    "sicko": {"ambient": (1, 2), "breakdown": (2, 2), "groove": (3, 3), "drop": (3, 3)},
 }
+SECTION_ENERGY["chill"], SECTION_ENERGY["wedding"] = SECTION_ENERGY["intro"], SECTION_ENERGY["opener"]
 # quiet sections only use smooth patterns: no hard chases while someone gives a toast
 CALM_PATTERNS = {"breathe", "twinkle", "wave", "rainbow", "sweep", "wipe", "color_step"}
 

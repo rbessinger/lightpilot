@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import glob
+import os
 import socket
 import struct
 import time
@@ -181,7 +182,7 @@ class EnttecPro:
         import serial
         port = port or find_usb_serial()
         if not port:
-            raise RuntimeError("No USB DMX interface found (looked for /dev/cu.usbserial*)")
+            raise RuntimeError("No USB DMX interface found")
         self.port = port
         self.ser = serial.Serial(port, 57600, timeout=0.1)
 
@@ -264,6 +265,9 @@ def detect_usb_interface(port: str | None = None):
         ser.close()
     if reply[:1] == b"\x7e" and len(reply) >= 2 and reply[1] == 3:
         return EnttecPro(port)
+    hint = next((h for h in list_usb_serial() if h["port"] == port), None)
+    if hint and hint["pro_hint"]:
+        return EnttecPro(port)        # Eurolite PRO style: Pro protocol, but doesn't answer the parameter request
     return OpenDMX(port)
 
 
@@ -366,7 +370,7 @@ class Router:
         if hit is None:
             return
         o, net = hit
-        o.send(net if not isinstance(o, (NullOutput, EnttecPro, OpenDMX)) else 0, data)
+        o.send(net if not isinstance(o, (NullOutput, EnttecPro, OpenDMX, UDMX)) else 0, data)
 
     def reopen(self):
         if self.usb is not None and hasattr(self.usb, "reopen"):
@@ -384,22 +388,123 @@ class Router:
                     pass
 
 
+# USB IDs of serial-type DMX interfaces. Anything FTDI (0403) is a likely candidate too.
+PRO_IDS = {(0x04D8, 0xFA63)}          # Eurolite USB-DMX512 PRO (newer, CDC): speaks the ENTTEC Pro protocol
+DMX_WORDS = ("dmx", "enttec", "dmxking", "ultradmx", "eurolite", "widget", "ft232", "usb serial", "usb <-> serial",
+             "uart", "rs485", "rs-485")
+SKIP_WORDS = ("bluetooth", "debug", "wlan", "modem-", "iphone", "airpods")
+
+
+def list_usb_serial() -> list[dict]:
+    """Serial ports that look like a DMX interface, best guess first. Works on macOS, Windows (COM ports) and Linux."""
+    found = []
+    try:
+        from serial.tools import list_ports
+        for p in list_ports.comports():
+            text = " ".join(str(x or "") for x in (p.description, p.manufacturer, p.product, p.interface)).lower()
+            if any(w in text for w in SKIP_WORDS):
+                continue
+            score = 0
+            if p.vid == 0x0403:
+                score += 5                                    # FTDI: ENTTEC, DMXking, Eurolite, most clones
+            if (p.vid, p.pid) in PRO_IDS:
+                score += 6
+            if any(w in text for w in DMX_WORDS):
+                score += 3
+            if p.vid is None and score == 0:
+                continue                                      # built-in ports with no USB IDs
+            dev = p.device
+            if dev.startswith("/dev/tty.") and dev.replace("/dev/tty.", "/dev/cu.") != dev:
+                dev = dev.replace("/dev/tty.", "/dev/cu.")     # macOS: the cu. node doesn't wait for carrier
+            found.append({"port": dev, "score": score, "name": (p.description or p.product or dev),
+                          "vid": p.vid, "pid": p.pid, "pro_hint": (p.vid, p.pid) in PRO_IDS or "eurolite" in text})
+    except Exception:
+        pass
+    if not found:
+        for pat in ("/dev/cu.usbserial*", "/dev/ttyUSB*", "/dev/cu.usbmodem*", "/dev/ttyACM*"):
+            for h in sorted(glob.glob(pat)):
+                found.append({"port": h, "score": 1, "name": os.path.basename(h), "vid": None, "pid": None,
+                              "pro_hint": False})
+    uniq = {}
+    for f in found:
+        if f["port"] not in uniq or f["score"] > uniq[f["port"]]["score"]:
+            uniq[f["port"]] = f
+    return sorted(uniq.values(), key=lambda f: (-f["score"], f["port"]))
+
+
 def find_usb_serial() -> str | None:
-    for pat in ("/dev/cu.usbserial*", "/dev/tty.usbserial*", "/dev/ttyUSB*", "/dev/cu.usbmodem*"):
-        hits = sorted(glob.glob(pat))
-        if hits:
-            return hits[0]
-    return None
+    hits = list_usb_serial()
+    return hits[0]["port"] if hits else None
+
+
+class UDMX:
+    """Anyma uDMX and its many low-cost clones (USB ID 16c0:05dc). Not a serial port: it takes
+    USB control transfers, so it needs pyusb plus a libusb library (libusb-package ships one)."""
+    name = "uDMX"
+    VID, PID = 0x16C0, 0x05DC
+
+    def __init__(self):
+        self.dev = self._open()
+        self.last = None
+
+    @classmethod
+    def _backend(cls):
+        try:
+            import libusb_package
+            return libusb_package.get_libusb1_backend()
+        except Exception:
+            return None
+
+    @classmethod
+    def present(cls) -> bool:
+        try:
+            import usb.core
+            return usb.core.find(idVendor=cls.VID, idProduct=cls.PID, backend=cls._backend()) is not None
+        except Exception:
+            return False
+
+    def _open(self):
+        try:
+            import usb.core
+        except ImportError as e:
+            raise RuntimeError("uDMX needs pyusb: pip install pyusb libusb-package") from e
+        dev = usb.core.find(idVendor=self.VID, idProduct=self.PID, backend=self._backend())
+        if dev is None:
+            raise RuntimeError("No uDMX interface found")
+        return dev
+
+    def reopen(self):
+        self.dev = self._open()
+
+    def send(self, universe: int, data: bytes):
+        if universe != 0:
+            return
+        frame = bytes(data[:512]).ljust(512, b"\x00")
+        # request 2 = set channel range: wValue = number of channels, wIndex = first channel
+        self.dev.ctrl_transfer(0x40, 2, 512, 0, frame, 1000)
+
+    def close(self):
+        try:
+            import usb.util
+            usb.util.dispose_resources(self.dev)
+        except Exception:
+            pass
 
 
 def make_output(kind: str, **kw):
     kind = (kind or "sim").lower()
+    if kind in ("udmx", "anyma"):
+        return UDMX()
     if kind == "usb":
+        if not kw.get("port") and not find_usb_serial() and UDMX.present():
+            return UDMX()
         return detect_usb_interface(kw.get("port"))
     if kind == "auto":
         # use the USB interface if one is plugged in, otherwise preview mode (no lights)
         if kw.get("port") or find_usb_serial():
             return detect_usb_interface(kw.get("port"))
+        if UDMX.present():
+            return UDMX()
         return NullOutput()
     if kind in ("enttec", "pro", "usbpro"):
         return EnttecPro(kw.get("port"))

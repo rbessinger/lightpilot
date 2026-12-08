@@ -3,3 +3,5 @@ sounddevice>=0.4.6
 pyserial>=3.5
 mido
 python-rtmidi
+pyusb
+libusb-package

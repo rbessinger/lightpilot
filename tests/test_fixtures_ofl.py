@@ -214,7 +214,7 @@ def test_engine_beam_looks_by_section():
     assert e.beam_look == {"zoom": 0.1, "gobo": -1, "prism": False}
     e.section = "drop"; e._new_beam_look("drop")
     assert e.beam_look["zoom"] == 1.0
-    e.style = "wedding"
+    e.style = "opener"
     for _ in range(30):
         e._new_beam_look("drop")
         assert e.beam_look["zoom"] <= 0.6 and not e.beam_look["prism"], "weddings stay soft"

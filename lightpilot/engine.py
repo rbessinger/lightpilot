@@ -57,12 +57,23 @@ SFX_DEFAULTS = {
 STROBE_RATES = {"1/4": 1, "1/8": 2, "1/16": 4, "1/32": 8}   # flashes per beat when beat-synced
 
 STYLES = {
-    #            strobe beats on drop, strobe in build, speed mult, max brightness, saturation
-    "chill":   dict(drop_strobe=0, build_strobe=False, speed=0.5, bright=0.75, flash=False),
-    "wedding": dict(drop_strobe=0.5, build_strobe=False, speed=0.75, bright=0.9, flash=True),
+    #            strobe beats on drop, strobe in build, speed mult, max brightness, flashes on hits
+    "intro":   dict(drop_strobe=0, build_strobe=False, speed=0.45, bright=0.7, flash=False),
+    "opener":  dict(drop_strobe=0.5, build_strobe=False, speed=0.75, bright=0.9, flash=True),
     "club":    dict(drop_strobe=2, build_strobe=True, speed=1.0, bright=1.0, flash=True),
     "rave":    dict(drop_strobe=4, build_strobe=True, speed=1.5, bright=1.0, flash=True),
+    "sicko":   dict(drop_strobe=8, build_strobe=True, speed=2.0, bright=1.0, flash=True),
 }
+STYLE_LABELS = {"intro": "Intro", "opener": "Opener", "club": "Club", "rave": "Rave", "sicko": "Sicko Mode"}
+# older shows and settings used these names
+STYLE_ALIASES = {"chill": "intro", "wedding": "opener", "party": "club", "sicko_mode": "sicko", "sickomode": "sicko"}
+GENTLE_STYLES = ("intro", "opener")
+
+
+def norm_style(v, default="club"):
+    v = str(v or "").strip().lower().replace(" ", "_")
+    v = STYLE_ALIASES.get(v, v)
+    return v if v in STYLES else default
 
 
 @dataclass
@@ -116,7 +127,7 @@ class Engine:
         self.last_pre = None
         self.warning = ""
         self.lock = threading.Lock()
-        self.style = style
+        self.style = norm_style(style)
         self.section = "silence"
         self.section_since = 0.0
         self.section_beat = 0.0
@@ -287,7 +298,7 @@ class Engine:
         """Washes stay wide and open in calm parts; spots throw gobos in the groove; drops go tight,
         with a prism now and then. Gentle vibes never go fully tight or use the prism."""
         r = self.rng
-        gentle = self.style in ("chill", "wedding")
+        gentle = self.style in GENTLE_STYLES
         if sec in ("ambient", "breakdown", "silence"):
             look = {"zoom": 0.1, "gobo": -1, "prism": False}
         elif sec == "build":
@@ -729,8 +740,8 @@ class Engine:
                     self.sfx.update(sparks_until=0.0, sparks_hold=False)
             elif action == "master":
                 self.ov["master"] = max(0.0, min(1.0, float(value)))
-            elif action == "style" and value in STYLES:
-                self.style = value
+            elif action == "style" and norm_style(value, None):
+                self.style = norm_style(value)
             elif action == "palette":
                 self.palette_lock = value if value in PALETTES else None
                 if self.palette_lock:

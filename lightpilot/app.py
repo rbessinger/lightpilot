@@ -27,7 +27,7 @@ from . import settings as settings_mod
 from . import serato
 from . import builder
 from .midi import Midi
-from .engine import Engine, PALETTES, STYLES, PERF_DEFAULTS, SFX_DEFAULTS
+from .engine import Engine, PALETTES, STYLES, STYLE_LABELS, STYLE_ALIASES, norm_style, PERF_DEFAULTS, SFX_DEFAULTS
 import copy
 import re
 from .fixtures import load_patch, fixtures_from_dict, scan_library
@@ -186,6 +186,28 @@ class Show:
             old.close()
         self._out_ready.set()
 
+    def reconnect_usb(self) -> str:
+        """Reopen the USB interface, or find one plugged in after LightPilot started (or switch type)."""
+        from .output import NullOutput
+        usb = getattr(self, "usb_output", None) or self.output
+        kind = getattr(self, "output_kind", "auto")
+        want = self.settings.get("usb_type", "auto")
+        if kind in ("auto", "usb") and (isinstance(usb, NullOutput) or want != getattr(self, "usb_type_open", "auto")):
+            new = make_output(kind if want == "auto" else want)
+            if not isinstance(new, NullOutput) or isinstance(usb, NullOutput):
+                try:
+                    usb.close()
+                except Exception:
+                    pass
+                self.usb_output, self.usb_type_open = new, want
+                if not isinstance(self.output, Router):
+                    self.output = new
+                self.set_routes(self.settings.get("routes") or {})
+        elif hasattr(self.output, "reopen"):
+            self.output.reopen()
+        self.output_ok = True
+        return self.output.name
+
     def on_track(self, t: dict):
         """Serato put a new track on air."""
         self.now = {k: t.get(k) for k in ("title", "artist", "genre", "bpm", "key", "deck", "row")}
@@ -193,7 +215,7 @@ class Show:
         self.analyzer.bpm_hint = float(bpm) if bpm else None
         s = self.settings
         if s.get("genre_vibe"):
-            base = s["default_style"] if s["default_style"] in STYLES else "club"
+            base = norm_style(s["default_style"])
             v = serato.vibe_for(t.get("genre"), bpm, base)
             if v != self.engine.style:
                 self.engine.command("style", v)
@@ -382,7 +404,7 @@ class Show:
             "now_playing": self.now, "genre_vibe": self.settings.get("genre_vibe", False),
             "venue": {k: v for k, v in self.venue().items() if k in ("name", "notes")},
             "show_name": self.doc.get("name") or os.path.basename(self.show_path or "")[:-5], "output": self.output.name if self.output_ok else "DMX disconnected",
-            "styles": list(STYLES), "effects": e.effects,
+            "styles": list(STYLES), "style_labels": STYLE_LABELS, "effects": e.effects,
             "palette_name": lib.PALETTES[e.palette]["name"],
             "palette_colors": [lib.to_hex(c) for c in lib.PALETTES[e.palette]["colors"]],
             "palette_pool": e.palette_pool, "effect_name": lib.EFFECTS.get(e.effect, {}).get("name", e.effect),
@@ -465,7 +487,18 @@ def control(show: Show, parts: list, value=None):
         v = float(arg)
         return e.command("master", v / 100 if v > 1 else v)
     if head in ("style", "vibe"):
-        return e.command("style", arg)
+        if str(arg).lower() == "auto":
+            head, arg = "genre_vibe", "1"
+        else:
+            if show.settings.get("genre_vibe"):
+                show.apply_settings({**show.settings, "genre_vibe": False})   # a vibe picked by hand wins
+            return e.command("style", arg)
+    if head in ("genre_vibe", "auto_vibe"):
+        on = str(arg).lower() not in ("0", "off", "false", "no")
+        if str(arg).lower() == "toggle":
+            on = not show.settings.get("genre_vibe")
+        show.apply_settings({**show.settings, "genre_vibe": on})
+        return {"genre_vibe": on}
     if head in ("palette", "effect", "color", "identify", "scene", "movement"):
         return e.command(head, None if str(arg).lower() in ("auto", "none", "") else arg) if head in ("palette", "effect", "movement") \
             else e.command(head, arg)
@@ -568,7 +601,7 @@ def settings_payload(show: Show) -> dict:
             "audio_live": getattr(show, "audio_live", False),
             "output": show.output.name if show.output_ok else "DMX disconnected",
             "level": round(a.level, 3), "rms_db": round(a.rms_db, 1), "bpm": round(a.bpm, 1),
-            "styles": list(STYLES), "version": updater.local_version(),
+            "styles": list(STYLES), "style_labels": STYLE_LABELS, "version": updater.local_version(),
             "history": show.engine.history[-12:], "url": f"http://{local_ip()}:{show.web_port}",
             "osc_port": getattr(show, "osc_port", None), "show_file": show.show_path,
             "universes": sorted({f.universe for f in show.fixtures}), "usb": getattr(getattr(show, "usb_output", None), "name", None)}
@@ -720,10 +753,18 @@ def serve(show: Show, port: int):
                             show.raw[(uni, addr - 1)] = val
                     return self._json({"ok": True, "raw": len(show.raw)})
                 if path == "/api/dmx/reconnect":
-                    if hasattr(show.output, "reopen"):
-                        show.output.reopen()
-                        show.output_ok = True
-                    return self._json({"ok": True, "output": show.output.name})
+                    try:
+                        name = show.reconnect_usb()
+                    except Exception as ex:
+                        return self._json({"ok": False, "error": f"Couldn't open the USB interface: {ex}",
+                                           "output": show.output.name})
+                    return self._json({"ok": True, "output": name})
+                if path == "/api/dmx/devices":
+                    from .output import list_usb_serial, UDMX
+                    devs = [{"port": h["port"], "name": h["name"]} for h in list_usb_serial()]
+                    if UDMX.present():
+                        devs.append({"port": "udmx", "name": "uDMX"})
+                    return self._json({"devices": devs, "output": show.output.name})
                 if path == "/api/sfx":
                     cfg = show.engine.sfx_set(d)
                     show.doc["sfx_settings"] = cfg
@@ -859,7 +900,7 @@ def main(argv=None):
     p.add_argument("--artnet-target", default="2.255.255.255")
     p.add_argument("--input", help="audio input device name or index (default system input)")
     p.add_argument("--wav", help="play a WAV file instead of live audio (testing)")
-    p.add_argument("--style", default=None, choices=list(STYLES), help="starting vibe (default: Settings)")
+    p.add_argument("--style", default=None, choices=list(STYLES) + list(STYLE_ALIASES), help="starting vibe (default: Settings)")
     p.add_argument("--web-port", type=int, default=8080)
     p.add_argument("--osc-port", type=int, default=9000, help="OSC control port (Companion, QLab, TouchOSC)")
     p.add_argument("--list-inputs", action="store_true")
@@ -908,10 +949,19 @@ def main(argv=None):
     fixtures = load_patch(a.patch)
     for f in fixtures:
         print(f"  {f.name:<14} U{f.universe} @{f.address:<3} {f.profile.describe()}")
-    output = make_output(a.output, port=a.port, target=a.artnet_target)
-    style = a.style or (prefs["default_style"] if prefs["default_style"] in STYLES else "club")
+    kind = a.output
+    if kind == "auto" and prefs.get("usb_type", "auto") != "auto":
+        kind = prefs["usb_type"]
+    try:
+        output = make_output(kind, port=a.port, target=a.artnet_target)
+    except Exception as ex:
+        from .output import NullOutput
+        print(f"DMX interface not opened ({ex}); running in preview. Use Reconnect DMX in Settings.")
+        output = NullOutput()
+    style = norm_style(a.style or prefs["default_style"])
     show = Show(fixtures, output, style, show_path=a.patch)
     show.web_port, show.osc_port = a.web_port, a.osc_port
+    show.output_kind, show.usb_type_open = a.output, prefs.get("usb_type", "auto")
     show.apply_settings(prefs)
 
     link = LinkClock()

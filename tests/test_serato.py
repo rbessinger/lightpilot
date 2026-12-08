@@ -50,8 +50,9 @@ def test_half_written_file_is_ignored_safely():
 
 
 def test_genre_vibes_stay_in_the_family():
-    assert serato.vibe_for("Ballad", 70, "wedding") == "chill"
-    assert serato.vibe_for("Tech House", 126, "wedding") == "wedding"      # a wedding never becomes a rave
+    assert serato.vibe_for("Ballad", 70, "wedding") == "intro"    # old names still work
+    assert serato.vibe_for("Tech House", 126, "opener") == "opener"      # an opener set never becomes a rave
+    assert serato.vibe_for("Tech House", 126, "sicko") == "sicko"
     assert serato.vibe_for("Tech House", 126, "club") == "rave"
     assert serato.vibe_for("Hip-Hop", 92, "club") == "club"
     assert serato.vibe_for("Pop", 120, "club") == "club"
@@ -102,7 +103,7 @@ def test_show_reacts_to_a_new_track(tmp_path):
     show.apply_settings({**show.settings, "default_style": "wedding", "genre_vibe": True})
     show.engine.scenes[1]["song"] = "perfect"
     show.on_track({"row": 7, "title": "Perfect", "artist": "Ed Sheeran", "genre": "Pop Ballad", "bpm": 63})
-    assert show.analyzer.bpm_hint == 63 and show.engine.style == "chill"
+    assert show.analyzer.bpm_hint == 63 and show.engine.style == "intro"
     assert show.engine.ov["scene"] == show.engine.scenes[1]["name"], "song-triggered cue fired"
     show.engine.command("release")
     show.on_track({"row": 7, "title": "Perfect", "artist": "Ed Sheeran", "genre": "Pop Ballad", "bpm": 63})

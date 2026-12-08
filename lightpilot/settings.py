@@ -25,8 +25,9 @@ DEFAULTS = {
     "midi": {"port": None, "map": []},   # MIDI controller and its learned mappings
     "routes": {},               # per-universe DMX output; empty = everything to the USB interface
     "last_show": None,          # the show (venue) that opens at startup
+    "usb_type": "auto",         # auto | pro (ENTTEC Pro style) | open (Open DMX / FTDI) | udmx
 }
-CHOICES = {"strobe_limit": ("full", "gentle", "off")}
+CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
 
 
@@ -59,7 +60,8 @@ def validate(s: dict) -> dict:
         elif k in ("auto_update", "serato", "genre_vibe"):
             out[k] = bool(v)
         elif k == "default_style":
-            out[k] = str(v)
+            from .engine import norm_style
+            out[k] = norm_style(v)
         elif k == "last_show":
             out[k] = os.path.basename(str(v)) if v else None
         elif k == "routes" and isinstance(v, dict):

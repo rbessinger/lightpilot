@@ -22,6 +22,8 @@
   input[type=range] { width:100%; accent-color:var(--accent); height:32px; }
   .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; }
   .seg.s4 { grid-template-columns:repeat(4,1fr); }
+  .seg.s5 { grid-template-columns:repeat(5,1fr); }
+  .seg.s5 button { font-size:12px; padding-left:2px; padding-right:2px; }
   button { background:#1f1f29; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:11px 8px; font-size:14px; font-weight:600; cursor:pointer; }
   button.on { background:var(--accent); border-color:var(--accent); }
   .meter { height:12px; background:#0f0f14; border-radius:6px; overflow:hidden; margin-top:8px; position:relative; }
@@ -117,7 +119,7 @@
   <label class="toggle"><input type="checkbox" id="ser"> Follow what's playing in Serato</label>
   <p class="help">Reads Serato's history log on this Mac (nothing to set up in Serato). Uses each track's BPM so the beat lock is right from the first bar, shows the track on the controller, and fires run-of-show cues that wait for a song.</p>
   <label class="toggle" style="margin-top:10px"><input type="checkbox" id="gvib"> Let each song's genre move the vibe</label>
-  <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (a wedding never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
+  <p class="help">Slow songs and ballads go calmer, dance and EDM tracks go bigger, staying around your starting vibe (an Opener set never turns into a rave). Picking a vibe by hand on the controller turns this off; AUTO turns it back on.</p>
   <p class="help" id="serNow"></p>
 </div>
 
@@ -140,7 +142,7 @@
   </div>
   <div class="field">
     <label>Starting vibe</label>
-    <div class="seg s4" id="style"></div>
+    <div class="seg s5" id="style"></div>
   </div>
 </div>
 
@@ -157,7 +159,12 @@
 <h2>DMX output</h2>
 <div class="card">
   <div class="row" style="margin-top:0"><span class="pill" id="out">…</span><button id="reconnect">Reconnect DMX</button></div>
-  <p class="help">If the lights stop responding after a cable gets bumped, plug the USB interface back in and press Reconnect. "simulator" means no interface was found when LightPilot started: plug it in and reopen LightPilot.</p>
+  <p class="help">If the lights stop responding after a cable gets bumped, plug the USB interface back in and press Reconnect. "simulator" means no interface was found: plug it in and press Reconnect.</p>
+  <div class="field">
+    <label>USB interface type</label>
+    <div class="seg s4" id="usbType"></div>
+    <p class="help">Automatic works for almost everything. Pick <b>Pro</b> for ENTTEC DMX USB Pro, DMXking and Eurolite PRO style boxes, <b>Open</b> for ENTTEC Open DMX and cheap FTDI cables, <b>uDMX</b> for uDMX dongles. Press Reconnect after changing it. Seen now: <span id="usbSeen">…</span></p>
+  </div>
   <div class="field">
     <label>Universes</label>
     <p class="help">For bigger rigs: send each universe to the USB interface, to an Art-Net node, or over sACN (E1.31). Leave the address blank for broadcast (Art-Net) or multicast (sACN). "Node universe" is the number the node expects.</p>
@@ -207,7 +214,9 @@ function render() {
   seg($('strobe'), [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], s.strobe_limit, 'strobe_limit');
   $('max').value = Math.round(s.master_max * 100); $('maxV').textContent = Math.round(s.master_max * 100) + '%';
   $('mv').value = Math.round(s.mover_range * 100); $('mvV').textContent = Math.round(s.mover_range * 100) + '%';
-  seg($('style'), P.styles.map(x => [x, x]), s.default_style, 'default_style');
+  seg($('usbType'), [['auto','Automatic'],['pro','Pro'],['open','Open'],['udmx','uDMX']], s.usb_type || 'auto', 'usb_type');
+  fetch('/api/dmx/devices', {method:'POST', body:'{}'}).then(r => r.json()).then(j => { $('usbSeen').textContent = j.devices.length ? j.devices.map(d => d.name + ' (' + d.port + ')').join(', ') : 'nothing plugged in'; });
+  seg($('style'), P.styles.map(x => [x, (P.style_labels||{})[x]||x]), s.default_style, 'default_style');
   $('out').textContent = P.output; $('out').className = 'pill' + (P.output === 'DMX disconnected' ? ' bad' : P.output !== 'simulator' ? ' live' : '');
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
   if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }

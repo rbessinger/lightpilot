@@ -99,7 +99,7 @@ def test_companion_http_commands(server):
         code, _, body = get(base + "/api/" + path)
         assert code == 400 and b"error" in body, path
     st = json.loads(get(base + "/api/status")[2])
-    assert st["style"] == "wedding" and st["autopilot"] is True and st["sparks_armed"] is False
+    assert st["style"] == "opener" and st["autopilot"] is True and st["sparks_armed"] is False
 
 
 def test_companion_post_works_too(server):
