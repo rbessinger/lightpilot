@@ -755,6 +755,27 @@ function renderList() {
     };
   });
 }
+// what BLINDER / STROBE / BLACKOUT do to a fixture (empty = follow its group, which by default joins in)
+const FXR = {
+  blinder: [['join', 'Blinds (default)'], ['ignore', 'Ignores it'], ['dark', 'Goes dark'], ['strobe', 'Strobes instead']],
+  strobe: [['join', 'Strobes (default)'], ['ignore', 'Ignores it'], ['dark', 'Goes dark'], ['solid', 'Stays full on']],
+  blackout: [['join', 'Goes dark (default)'], ['ignore', 'Stays on (house / aisle light)']],
+};
+function fxRulesHtml(fx, prefix) {
+  const val = k => { const v = fx.map(f => (f.fx_rules || {})[k] || 'join'); return v.every(x => x === v[0]) ? v[0] : ''; };
+  return `<h4>When the buttons fire</h4><div class="grid3">` + Object.entries(FXR).map(([k, opts]) =>
+    `<div><label>${k[0].toUpperCase() + k.slice(1)}</label><select data-fxr="${k}" id="${prefix}${k}">` +
+    (val(k) === '' ? '<option value="" selected>Mixed</option>' : '') +
+    opts.map(([v, t]) => `<option value="${v}" ${val(k) === v ? 'selected' : ''}>${t}</option>`).join('') + '</select></div>').join('') +
+    `</div><p class="muted" style="margin:4px 0">Overrides the group setting on the controller (Button settings). Blackout still stops cold sparks and CO2.</p>`;
+}
+function wireFxRules(fx) {
+  document.querySelectorAll('#editor [data-fxr]').forEach(sel => sel.onchange = e => {
+    if (!e.target.value) return;
+    fx.forEach(f => { const r = { ...(f.fx_rules || {}) }; if (e.target.value === 'join') delete r[sel.dataset.fxr]; else r[sel.dataset.fxr] = e.target.value; f.fx_rules = r; });
+    setDirty(true);
+  });
+}
 const KIND_LABEL = { par:'Par / wash light', wash:'Moving wash', spot:'Moving spot (gobos)', beam:'Moving beam', bar:'LED bar', blinder:'Blinder', strobe:'Strobe', laser:'Laser', sfx:'Effects machine' };
 function kindLine(f) {
   const bits = [KIND_LABEL[f.kind] || f.kind || ''];
@@ -823,8 +844,10 @@ function renderEditor() {
     <label style="margin-top:8px">Tilt ${Math.round(f.aim)}° (90 down, 0 level, -90 up)</label><input id="eAim" type="range" min="-90" max="90" value="${f.aim}">
     <label>Direction ${Math.round(f.yaw)}° (0 audience, 180 back wall)</label><input id="eYaw" type="range" min="-180" max="180" value="${f.yaw}">
     <label>Beam angle ${Math.round(f.beam)}°${f.beam_range ? ` (this fixture: ${f.beam_range[0]}°${f.beam_range[1] !== f.beam_range[0] ? ' to ' + f.beam_range[1] + '°' : ''})` : ''}</label><input id="eBeam" type="range" min="${f.beam_range ? f.beam_range[0] : 2}" max="${f.beam_range ? Math.max(f.beam_range[0] + 1, f.beam_range[1]) : 90}" value="${f.beam}" ${f.beam_range && f.beam_range[0] === f.beam_range[1] ? 'disabled' : ''}>
+    ${f.light !== false || f.mover ? fxRulesHtml([f], 'e') : ''}
     ${f.mover ? moverEditor(f) : ''}
     <div class="row"><button class="btn" id="eDup">Duplicate</button><button class="btn" id="eDel">Remove</button></div>`;
+  wireFxRules([f]);
   const bind = (id, key, conv) => $(id).addEventListener('input', e => {
     const v = conv(e.target.value);
     if (key === 'name') {
@@ -887,6 +910,7 @@ function multiEditor() {
     <div class="row"><label style="margin:0">Universe</label><input id="mUni" type="number" min="1" max="64" value="${same('universe') === '' ? '' : same('universe') + 1}" style="width:70px">
       <label style="margin:0">From address</label><input id="mAddr" type="number" min="1" max="512" value="${Math.min(...fx.map(f => f.address))}" style="width:80px"><button class="btn" id="mPatch">Address in order</button></div>
     <p class="muted" style="margin:4px 0">Addresses them one after another, left to right, with no gaps or overlaps.</p>
+    ${fxRulesHtml(fx, 'm')}
     ${movers.length ? `<h4>Moving heads (${movers.length})</h4>
       <label class="chk"><input type="checkbox" data-mb="hung" ${movers.every(f => f.hung) ? 'checked' : ''}> Hung upside down</label>
       <label class="chk"><input type="checkbox" data-mb="invert_pan" ${movers.every(f => f.invert_pan) ? 'checked' : ''}> Reverse pan</label>
@@ -973,6 +997,7 @@ function wireMulti() {
     selected = new Set(added); done(true); refreshSelection();
   };
   $('delSel').onclick = () => removeFixtures([...selected]);
+  wireFxRules(fx);
 }
 function removeFixtures(names) {
   rig.fixtures = rig.fixtures.filter(f => !names.includes(f.name));

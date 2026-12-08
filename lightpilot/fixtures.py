@@ -584,12 +584,27 @@ class Fixture:
     # moving heads: how it's mounted and where it may point (0..1 of the full pan/tilt range)
     auto_beam: bool = True         # let the music drive zoom, gobos and prism (movers that have them)
     hung: bool = False             # hanging upside down from a truss
+    fx_rules: dict = field(default_factory=dict)   # what BLINDER / STROBE / BLACKOUT do to this fixture
     invert_pan: bool = False
     invert_tilt: bool = False
     pan_min: float = 0.0
     pan_max: float = 1.0
     tilt_min: float = 0.0
     tilt_max: float = 1.0
+
+
+FX_RULES = {"blinder": ("join", "ignore", "dark", "strobe"), "strobe": ("join", "ignore", "dark", "solid"),
+            "blackout": ("join", "ignore")}
+
+
+def clean_fx_rules(d) -> dict:
+    """Only the non-default, valid rules."""
+    out = {}
+    for k, opts in FX_RULES.items():
+        v = (d or {}).get(k) if isinstance(d, dict) else None
+        if v in opts and v != "join":
+            out[k] = v
+    return out
 
 
 def load_patch(path: str) -> list[Fixture]:
@@ -620,7 +635,7 @@ def fixtures_from_dict(d: dict, base: str) -> list[Fixture]:
             z=float(fx.get("z", 0.0)), aim=float(fx.get("aim", 30.0)),
             yaw=float(fx.get("yaw", 0.0)), beam=float(fx.get("beam", 25.0)),
             profile_path=ppath, mode=fx.get("mode"),
-            hung=bool(fx.get("hung", False)), auto_beam=bool(fx.get("auto_beam", True)), invert_pan=bool(fx.get("invert_pan", False)),
+            hung=bool(fx.get("hung", False)), fx_rules=clean_fx_rules(fx.get("fx_rules")), auto_beam=bool(fx.get("auto_beam", True)), invert_pan=bool(fx.get("invert_pan", False)),
             invert_tilt=bool(fx.get("invert_tilt", False)),
             pan_min=_unit(fx.get("pan_min", 0.0)), pan_max=_unit(fx.get("pan_max", 1.0)),
             tilt_min=_unit(fx.get("tilt_min", 0.0)), tilt_max=_unit(fx.get("tilt_max", 1.0)),

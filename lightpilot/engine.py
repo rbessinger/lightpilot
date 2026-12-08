@@ -555,39 +555,57 @@ class Engine:
                 del self.bump_until[k]
         self.fx_view = {"blinder": bool(self.ov["blinder"]), "strobe": None}
         gnames = [(f.group or "wash") for f, _c in self.cells]
+        fxr = [getattr(f, "fx_rules", None) or {} for f, _c in self.cells]
+
+        def cell_mode(name, i, gm):
+            """A fixture's own rule wins; otherwise its group's (on / dark / keep)."""
+            r = fxr[i].get(name, "join")
+            if r != "join":
+                return {"ignore": "keep"}.get(r, r)
+            return gm.get(gnames[i], "on")
+
+        ps = self.perf["strobe"]
+        div = STROBE_RATES.get(ps["rate"])
+        if self.limits["strobe"] == "gentle" and div:
+            div = min(div, 2)
+        gate = 1.0 if div is None else (1.0 if (beat * div) % 1.0 < 0.5 else 0.0)
+        can_strobe = self.limits["strobe"] != "off"
+
+        def strobe_cell(L, col):
+            if col is not None:
+                L.rgb = col
+            L.intensity = gate
+            L.strobe = ps["speed"] if div is None else 0.0
+
         if self.ov["blinder"]:
             pb = self.perf["blinder"]
             col = self._fx_rgb(pb["color"])
             gm = pb.get("groups") or {}
-            self.fx_view["blinder_mask"] = [gm.get(g, "on") for g in gnames]
-            for L, g in zip(looks, gnames):
-                mode = gm.get(g, "on")
-                if mode == "on":
+            modes = [cell_mode("blinder", i, gm) for i in range(len(looks))]
+            self.fx_view["blinder_mask"] = modes
+            for L, mode in zip(looks, modes):
+                if mode == "on" or (mode == "strobe" and not can_strobe):
                     L.rgb, L.intensity, L.strobe = (col or L.rgb), pb["level"], 0.0
                 elif mode == "dark":
                     L.intensity, L.strobe = 0.0, 0.0
-        if self.ov["strobe"] and self.limits["strobe"] != "off":
-            ps = self.perf["strobe"]
-            div = STROBE_RATES.get(ps["rate"])
-            if self.limits["strobe"] == "gentle" and div:
-                div = min(div, 2)
-            gate = 1.0 if div is None else (1.0 if (beat * div) % 1.0 < 0.5 else 0.0)
+                elif mode == "strobe":
+                    strobe_cell(L, col)
+        if self.ov["strobe"] and can_strobe:
             col = self._fx_rgb(ps["color"])
             gm = ps.get("groups") or {}
-            for L, g in zip(looks, gnames):
-                mode = gm.get(g, "on")
+            modes = [cell_mode("strobe", i, gm) for i in range(len(looks))]
+            for L, mode in zip(looks, modes):
                 if mode == "dark":
                     L.intensity, L.strobe = 0.0, 0.0
+                elif mode == "keep":
                     continue
-                if mode == "keep":
-                    continue
-                if col is not None:
-                    L.rgb = col
-                L.intensity = gate
-                L.strobe = ps["speed"] if div is None else 0.0
+                elif mode == "solid":          # steady full light while everything else strobes
+                    L.rgb, L.intensity, L.strobe = (col or L.rgb), 1.0, 0.0
+                else:
+                    strobe_cell(L, col)
             # for the previs: what the strobe looks like when it flashes, and how fast
             self.fx_view["strobe"] = {"hz": round(4 + 10 * ps["speed"], 2) if div is None else None, "div": div,
-                                      "mask": [gm.get(g, "on") for g in gnames],
+                                      "mask": modes,
                                       "colors": ["#%02x%02x%02x" % tuple(int(max(0, min(1, c)) * 255) for c in L.rgb)
                                                  for L in looks]}
         # blackout, with an optional fade time
@@ -599,10 +617,13 @@ class Engine:
         else:
             step = dt / fade
             self.bo_level = min(target, self.bo_level + step) if target > self.bo_level else max(target, self.bo_level - step)
-        m = self.ov["master"] * self.limits["master_max"] * (1.0 - self.bo_level)
+        m0 = self.ov["master"] * self.limits["master_max"]
+        m = m0 * (1.0 - self.bo_level)
         cap = {"off": 0.0, "gentle": 0.35}.get(self.limits["strobe"])
-        for L in looks:
-            L.intensity = max(0.0, min(1.0, L.intensity * m))
+        for i, L in enumerate(looks):
+            # house lights, aisle or emergency-path lights can ignore blackout
+            mm = m0 if fxr[i].get("blackout") == "ignore" else m
+            L.intensity = max(0.0, min(1.0, L.intensity * mm))
             if cap is not None:
                 L.strobe = min(L.strobe, cap)
         return looks

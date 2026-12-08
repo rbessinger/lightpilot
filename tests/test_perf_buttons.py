@@ -194,3 +194,31 @@ def test_groups_can_join_go_dark_or_keep_during_blinder_and_strobe():
     e.command("strobe", True)
     render(e)
     assert e.fx_view["strobe"]["mask"][idx[fx[0].name]] == "keep"
+
+
+def test_each_fixture_can_ignore_go_dark_or_swap_on_blinder_strobe_blackout():
+    from test_engine import wedding_engine
+    from lightpilot.engine import Engine
+    from lightpilot.fixtures import clean_fx_rules
+    assert clean_fx_rules({"blinder": "strobe", "strobe": "bogus", "blackout": "join"}) == {"blinder": "strobe"}
+    fx, _ = wedding_engine("club")
+    fx[0].fx_rules = {"blinder": "ignore", "blackout": "ignore"}
+    fx[1].fx_rules = {"blinder": "dark", "strobe": "solid"}
+    fx[2].fx_rules = {"blinder": "strobe"}
+    e = Engine(fx, "club")
+    idx = {f.name: i for i, (f, _c) in enumerate(e.cells)}
+    i0, i1, i2, i3 = (idx[fx[k].name] for k in range(4))
+    before = render(e)[i0].intensity
+    e.command("blinder", True)
+    L = render(e)
+    assert L[i1].intensity == 0 and L[i3].intensity > 0.9
+    assert L[i2].strobe > 0 or L[i2].intensity in (0.0, 1.0)
+    assert abs(L[i0].intensity - before) < 0.6          # kept its own look
+    e.command("blinder", False)
+    e.command("strobe", True)
+    L = render(e)
+    assert L[i1].intensity == 1.0 and L[i1].strobe == 0   # solid while the rest strobe
+    e.command("strobe", False)
+    e.command("blackout", True)
+    L = render(e)
+    assert L[i3].intensity == 0 and L[i0].intensity > 0, "house light stays on through blackout"

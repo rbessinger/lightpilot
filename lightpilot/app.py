@@ -286,6 +286,9 @@ class Show:
         eng.perf, eng.bump_until, eng.bo_level, eng.last_bpm = old.perf, old.bump_until, old.bo_level, old.last_bpm
         eng.sfx_cfg = old.sfx_cfg
         eng.limits, eng.blocked_sfx = dict(old.limits), set(old.blocked_sfx)
+        eng.manual_groups = dict(getattr(old, "manual_groups", {}))
+        if getattr(old, "harmony_lock", None):
+            eng.harmony_lock = eng.harmony = old.harmony_lock
         self.doc = {**self.doc, **doc, "scenes": eng.scenes, "positions": eng.positions, "performance": eng.perf,
                     "sfx_settings": eng.sfx_cfg}
         # blank channels that are no longer patched (sent by the output thread, never from here)
@@ -319,7 +322,7 @@ class Show:
                 "kind": f.profile.kind, "beam_range": f.profile.beam_range, "pan_range": f.profile.pan_range,
                 "tilt_range": f.profile.tilt_range, "gobo": f.profile.gobo, "prism": f.profile.prism,
                 "zoom": bool(f.profile.zoom_range) or f.profile.has("zoom"),
-                "hung": f.hung, "auto_beam": f.auto_beam, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
+                "hung": f.hung, "auto_beam": f.auto_beam, "fx_rules": f.fx_rules, "invert_pan": f.invert_pan, "invert_tilt": f.invert_tilt,
                 "pan_min": f.pan_min, "pan_max": f.pan_max, "tilt_min": f.tilt_min, "tilt_max": f.tilt_max,
             })
         out["scenes"] = self.engine.scenes
