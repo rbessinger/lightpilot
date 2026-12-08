@@ -518,6 +518,11 @@ def main(argv=None):
     p.add_argument("--osc-port", type=int, default=9000, help="OSC control port (Companion, QLab, TouchOSC)")
     p.add_argument("--list-inputs", action="store_true")
     a = p.parse_args(argv)
+    try:   # write the log as it happens (LightPilot.app sends output to logs/lightpilot.log)
+        sys.stdout.reconfigure(line_buffering=True)
+        sys.stderr.reconfigure(line_buffering=True)
+    except Exception:
+        pass
 
     if a.list_inputs:
         import sounddevice as sd
