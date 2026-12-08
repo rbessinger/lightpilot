@@ -1,37 +1,332 @@
 {
-  "name": "Wedding demo: 4 Tetras, 2 movers, fog, hazer, bubbles, cold sparks",
-  "stage": {"width": 10, "depth": 6},
-  "fixtures": [
-    {"name": "Tetra L2", "profile": "../profiles/venue_tetra12_6ch.json", "universe": 0, "address": 1,  "x": -3.0, "y": 1.8, "z": 0.5, "aim": 25, "yaw": 15},
-    {"name": "Tetra L1", "profile": "../profiles/venue_tetra12_6ch.json", "universe": 0, "address": 7,  "x": -1.0, "y": 1.8, "z": 0.5, "aim": 25, "yaw": 5},
-    {"name": "Tetra R1", "profile": "../profiles/venue_tetra12_6ch.json", "universe": 0, "address": 13, "x": 1.0,  "y": 1.8, "z": 0.5, "aim": 25, "yaw": -5},
-    {"name": "Tetra R2", "profile": "../profiles/venue_tetra12_6ch.json", "universe": 0, "address": 19, "x": 3.0,  "y": 1.8, "z": 0.5, "aim": 25, "yaw": -15},
-    {"name": "Mover L", "profile": "../profiles/generic_moving_head_spot_12ch.json", "universe": 0, "address": 25, "x": -4.2, "y": 2.4, "z": 0.0, "aim": 40, "yaw": 25, "beam": 14, "group": "mover"},
-    {"name": "Mover R", "profile": "../profiles/generic_moving_head_spot_12ch.json", "universe": 0, "address": 37, "x": 4.2,  "y": 2.4, "z": 0.0, "aim": 40, "yaw": -25, "beam": 14, "group": "mover"},
-    {"name": "Fog", "profile": "../profiles/generic_fog_1ch.json", "universe": 0, "address": 60, "x": 0, "y": 0.2, "z": -4.5, "group": "sfx"},
-    {"name": "Hazer", "profile": "../profiles/generic_hazer_2ch.json", "universe": 0, "address": 61, "x": 4.5, "y": 0.2, "z": -4.5, "group": "sfx"},
-    {"name": "Bubbles", "profile": "../profiles/generic_bubble_1ch.json", "universe": 0, "address": 63, "x": -4.5, "y": 2.0, "z": -1, "group": "sfx"},
-    {"name": "Sparks L", "profile": "../profiles/generic_cold_spark_2ch.json", "universe": 0, "address": 70, "x": -2.0, "y": 0.1, "z": 1.5, "group": "sfx"},
-    {"name": "Sparks R", "profile": "../profiles/generic_cold_spark_2ch.json", "universe": 0, "address": 72, "x": 2.0,  "y": 0.1, "z": 1.5, "group": "sfx"}
-  ],
-  "positions": [
-    {"name": "Couple center", "pan_tilt": {"Mover L": {"pan": 0.42, "tilt": 0.70}, "Mover R": {"pan": 0.58, "tilt": 0.70}}},
-    {"name": "Cake table", "pan_tilt": {"Mover L": {"pan": 0.30, "tilt": 0.66}, "Mover R": {"pan": 0.36, "tilt": 0.64}}},
-    {"name": "Home", "pan_tilt": {"Mover L": {"pan": 0.5, "tilt": 0.5}, "Mover R": {"pan": 0.5, "tilt": 0.5}}}
-  ],
-  "scenes": [
-    {"name": "Grand entrance", "fade": 0.5,
-     "looks": {"Tetra L2": {"color": "#ffffff", "intensity": 1}, "Tetra L1": {"color": "#ffd0a0", "intensity": 1}, "Tetra R1": {"color": "#ffd0a0", "intensity": 1}, "Tetra R2": {"color": "#ffffff", "intensity": 1}, "Mover L": {"color": "#ffffff", "intensity": 1}, "Mover R": {"color": "#ffffff", "intensity": 1}},
-     "positions": {"Mover L": {"pan": 0.42, "tilt": 0.7}, "Mover R": {"pan": 0.58, "tilt": 0.7}},
-     "sfx": {"fog": 4, "sparks": 3}},
-    {"name": "First dance", "fade": 3,
-     "looks": {"Tetra L2": {"color": "#ff2a6a", "intensity": 0.35}, "Tetra L1": {"color": "#c040ff", "intensity": 0.25}, "Tetra R1": {"color": "#c040ff", "intensity": 0.25}, "Tetra R2": {"color": "#ff2a6a", "intensity": 0.35}, "Mover L": {"color": "#ffffff", "intensity": 0.8}, "Mover R": {"color": "#ffffff", "intensity": 0.8}},
-     "positions": {"Mover L": {"pan": 0.42, "tilt": 0.7}, "Mover R": {"pan": 0.58, "tilt": 0.7}},
-     "sfx": {"haze": 0.4, "bubbles": true}},
-    {"name": "Cake cutting", "fade": 1.5,
-     "looks": {"Tetra L2": {"color": "#ffb060", "intensity": 0.5}, "Tetra L1": {"color": "#ffb060", "intensity": 0.4}, "Tetra R1": {"color": "#ffb060", "intensity": 0.4}, "Tetra R2": {"color": "#ffb060", "intensity": 0.5}, "Mover L": {"color": "#ffffff", "intensity": 1}, "Mover R": {"color": "#ffffff", "intensity": 1}},
-     "positions": {"Mover L": {"pan": 0.3, "tilt": 0.66}, "Mover R": {"pan": 0.36, "tilt": 0.64}},
-     "sfx": {"bubbles": false}},
-    {"name": "Open dance floor", "fade": 2, "looks": {}, "sfx": {"haze": 0.25, "bubbles": false}}
-  ]
+ "name": "Wedding demo: 4 Tetras, 2 movers, fog, hazer, bubbles, cold sparks",
+ "stage": {
+  "width": 10,
+  "depth": 6
+ },
+ "fixtures": [
+  {
+   "name": "Tetra L2",
+   "profile": "../profiles/venue_tetra12_6ch.json",
+   "universe": 0,
+   "address": 1,
+   "x": -3.0,
+   "y": 1.8,
+   "z": 0.5,
+   "aim": 25,
+   "yaw": 15
+  },
+  {
+   "name": "Tetra L1",
+   "profile": "../profiles/venue_tetra12_6ch.json",
+   "universe": 0,
+   "address": 7,
+   "x": -1.0,
+   "y": 1.8,
+   "z": 0.5,
+   "aim": 25,
+   "yaw": 5
+  },
+  {
+   "name": "Tetra R1",
+   "profile": "../profiles/venue_tetra12_6ch.json",
+   "universe": 0,
+   "address": 13,
+   "x": 1.0,
+   "y": 1.8,
+   "z": 0.5,
+   "aim": 25,
+   "yaw": -5
+  },
+  {
+   "name": "Tetra R2",
+   "profile": "../profiles/venue_tetra12_6ch.json",
+   "universe": 0,
+   "address": 19,
+   "x": 3.0,
+   "y": 1.8,
+   "z": 0.5,
+   "aim": 25,
+   "yaw": -15
+  },
+  {
+   "name": "Mover L",
+   "profile": "../profiles/generic_moving_head_spot_12ch.json",
+   "universe": 0,
+   "address": 25,
+   "x": -4.2,
+   "y": 2.4,
+   "z": 0.0,
+   "aim": 40,
+   "yaw": 25,
+   "beam": 14,
+   "group": "mover"
+  },
+  {
+   "name": "Mover R",
+   "profile": "../profiles/generic_moving_head_spot_12ch.json",
+   "universe": 0,
+   "address": 37,
+   "x": 4.2,
+   "y": 2.4,
+   "z": 0.0,
+   "aim": 40,
+   "yaw": -25,
+   "beam": 14,
+   "group": "mover"
+  },
+  {
+   "name": "Fog",
+   "profile": "../profiles/generic_fog_1ch.json",
+   "universe": 0,
+   "address": 60,
+   "x": 0,
+   "y": 0.2,
+   "z": -4.5,
+   "group": "sfx"
+  },
+  {
+   "name": "Hazer",
+   "profile": "../profiles/generic_hazer_2ch.json",
+   "universe": 0,
+   "address": 61,
+   "x": 4.5,
+   "y": 0.2,
+   "z": -4.5,
+   "group": "sfx"
+  },
+  {
+   "name": "Bubbles",
+   "profile": "../profiles/generic_bubble_1ch.json",
+   "universe": 0,
+   "address": 63,
+   "x": -4.5,
+   "y": 2.0,
+   "z": -1,
+   "group": "sfx"
+  },
+  {
+   "name": "Sparks L",
+   "profile": "../profiles/generic_cold_spark_2ch.json",
+   "universe": 0,
+   "address": 70,
+   "x": -2.0,
+   "y": 0.1,
+   "z": 1.5,
+   "group": "sfx"
+  },
+  {
+   "name": "Sparks R",
+   "profile": "../profiles/generic_cold_spark_2ch.json",
+   "universe": 0,
+   "address": 72,
+   "x": 2.0,
+   "y": 0.1,
+   "z": 1.5,
+   "group": "sfx"
+  },
+  {
+   "name": "CO2 L",
+   "profile": "../profiles/generic_co2_jet_1ch.json",
+   "universe": 0,
+   "address": 74,
+   "x": -3.2,
+   "y": 0.1,
+   "z": 1.2,
+   "group": "sfx"
+  },
+  {
+   "name": "CO2 R",
+   "profile": "../profiles/generic_co2_jet_1ch.json",
+   "universe": 0,
+   "address": 75,
+   "x": 3.2,
+   "y": 0.1,
+   "z": 1.2,
+   "group": "sfx"
+  }
+ ],
+ "positions": [
+  {
+   "name": "Couple center",
+   "pan_tilt": {
+    "Mover L": {
+     "pan": 0.42,
+     "tilt": 0.7
+    },
+    "Mover R": {
+     "pan": 0.58,
+     "tilt": 0.7
+    }
+   }
+  },
+  {
+   "name": "Cake table",
+   "pan_tilt": {
+    "Mover L": {
+     "pan": 0.3,
+     "tilt": 0.66
+    },
+    "Mover R": {
+     "pan": 0.36,
+     "tilt": 0.64
+    }
+   }
+  },
+  {
+   "name": "Home",
+   "pan_tilt": {
+    "Mover L": {
+     "pan": 0.5,
+     "tilt": 0.5
+    },
+    "Mover R": {
+     "pan": 0.5,
+     "tilt": 0.5
+    }
+   }
+  }
+ ],
+ "scenes": [
+  {
+   "name": "Grand entrance",
+   "fade": 0.5,
+   "looks": {
+    "Tetra L2": {
+     "color": "#ffffff",
+     "intensity": 1
+    },
+    "Tetra L1": {
+     "color": "#ffd0a0",
+     "intensity": 1
+    },
+    "Tetra R1": {
+     "color": "#ffd0a0",
+     "intensity": 1
+    },
+    "Tetra R2": {
+     "color": "#ffffff",
+     "intensity": 1
+    },
+    "Mover L": {
+     "color": "#ffffff",
+     "intensity": 1
+    },
+    "Mover R": {
+     "color": "#ffffff",
+     "intensity": 1
+    }
+   },
+   "positions": {
+    "Mover L": {
+     "pan": 0.42,
+     "tilt": 0.7
+    },
+    "Mover R": {
+     "pan": 0.58,
+     "tilt": 0.7
+    }
+   },
+   "sfx": {
+    "fog": 4,
+    "sparks": 3
+   }
+  },
+  {
+   "name": "First dance",
+   "fade": 3,
+   "looks": {
+    "Tetra L2": {
+     "color": "#ff2a6a",
+     "intensity": 0.35
+    },
+    "Tetra L1": {
+     "color": "#c040ff",
+     "intensity": 0.25
+    },
+    "Tetra R1": {
+     "color": "#c040ff",
+     "intensity": 0.25
+    },
+    "Tetra R2": {
+     "color": "#ff2a6a",
+     "intensity": 0.35
+    },
+    "Mover L": {
+     "color": "#ffffff",
+     "intensity": 0.8
+    },
+    "Mover R": {
+     "color": "#ffffff",
+     "intensity": 0.8
+    }
+   },
+   "positions": {
+    "Mover L": {
+     "pan": 0.42,
+     "tilt": 0.7
+    },
+    "Mover R": {
+     "pan": 0.58,
+     "tilt": 0.7
+    }
+   },
+   "sfx": {
+    "haze": 0.4,
+    "bubbles": true
+   }
+  },
+  {
+   "name": "Cake cutting",
+   "fade": 1.5,
+   "looks": {
+    "Tetra L2": {
+     "color": "#ffb060",
+     "intensity": 0.5
+    },
+    "Tetra L1": {
+     "color": "#ffb060",
+     "intensity": 0.4
+    },
+    "Tetra R1": {
+     "color": "#ffb060",
+     "intensity": 0.4
+    },
+    "Tetra R2": {
+     "color": "#ffb060",
+     "intensity": 0.5
+    },
+    "Mover L": {
+     "color": "#ffffff",
+     "intensity": 1
+    },
+    "Mover R": {
+     "color": "#ffffff",
+     "intensity": 1
+    }
+   },
+   "positions": {
+    "Mover L": {
+     "pan": 0.3,
+     "tilt": 0.66
+    },
+    "Mover R": {
+     "pan": 0.36,
+     "tilt": 0.64
+    }
+   },
+   "sfx": {
+    "bubbles": false
+   }
+  },
+  {
+   "name": "Open dance floor",
+   "fade": 2,
+   "looks": {},
+   "sfx": {
+    "haze": 0.25,
+    "bubbles": false
+   }
+  }
+ ]
 }

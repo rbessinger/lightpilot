@@ -216,6 +216,7 @@
         <div><label>Haze</label><select id="cueHaze"><option value="">unchanged</option><option value="0">off</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.8">80%</option></select></div>
         <div><label>Bubbles</label><select id="cueBub"><option value="">unchanged</option><option value="on">on</option><option value="off">off</option></select></div>
         <div><label>Cold sparks (s, needs ARM)</label><input id="cueSparks" type="number" min="0" max="5" step="0.5" value="0"></div>
+        <div><label>CO2 blast (s)</label><input id="cueCo2" type="number" min="0" max="3" step="0.1" value="0"></div>
       </div>
       <div class="row"><button class="btn primary" id="sceneStore">Store cue</button></div>
       <div class="msg" id="progMsg"></div>
@@ -312,6 +313,114 @@ function buildStage() {
   const aud = new THREE.Mesh(new THREE.PlaneGeometry(W, 4), new THREE.MeshBasicMaterial({ color:0x15151d }));
   aud.rotation.x = -Math.PI / 2; aud.position.set(0, .015, 4); stageGroup.add(aud);
 }
+
+
+// ---------------------------------------------------------------- atmosphere: fog, haze, CO2, bubbles, sparks
+// Soft particles with per-particle fade. Fog and haze also make the light beams show up more,
+// the way they do in a real room.
+const puffTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+function makeCloud(n, { additive = false } = {}) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(n * 3), alpha = new Float32Array(n), size = new Float32Array(n);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
+  geo.setAttribute('psize', new THREE.BufferAttribute(size, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(0xd8dce8) }, map: { value: puffTex } },
+    vertexShader: 'attribute float alpha; attribute float psize; varying float vA; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = psize * (300.0 / -mv.z); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 color; uniform sampler2D map; varying float vA; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(color, t.a * vA); }',
+    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false;
+  const p = { pts, pos, alpha, size, n, vel: new Float32Array(n * 3), age: new Float32Array(n).fill(1e9), life: new Float32Array(n).fill(1), max: new Float32Array(n), grow: new Float32Array(n), next: 0, carry: 0 };
+  atmoGroup.add(pts);
+  return p;
+}
+function spawn(c, x, y, z, vx, vy, vz, life, size, a, grow = 0) {
+  const i = c.next; c.next = (c.next + 1) % c.n;
+  c.pos.set([x, y, z], i * 3); c.vel.set([vx, vy, vz], i * 3);
+  c.age[i] = 0; c.life[i] = life; c.size[i] = size; c.max[i] = a; c.grow[i] = grow;
+}
+function stepCloud(c, dt, { drag = 0.6, rise = 0, gravity = 0, floor = 0 } = {}) {
+  for (let i = 0; i < c.n; i++) {
+    if (c.age[i] > c.life[i]) { c.alpha[i] = 0; continue; }
+    c.age[i] += dt;
+    const k = i * 3, d = Math.exp(-drag * dt);
+    c.vel[k] *= d; c.vel[k + 2] *= d; c.vel[k + 1] = c.vel[k + 1] * d + (rise - gravity) * dt;
+    c.pos[k] += c.vel[k] * dt; c.pos[k + 1] += c.vel[k + 1] * dt; c.pos[k + 2] += c.vel[k + 2] * dt;
+    if (c.pos[k + 1] < floor) { c.pos[k + 1] = floor; c.vel[k + 1] *= -0.2; }
+    c.size[i] += c.grow[i] * dt;
+    const u = c.age[i] / c.life[i];
+    c.alpha[i] = c.max[i] * Math.min(1, u * 6) * (1 - u) * (1 - u);
+  }
+  c.pts.geometry.attributes.position.needsUpdate = true;
+  c.pts.geometry.attributes.alpha.needsUpdate = true;
+  c.pts.geometry.attributes.psize.needsUpdate = true;
+}
+const atmoGroup = new THREE.Group(); scene.add(atmoGroup);
+let atmo = null, hazeAmt = 0, lastAtmo = performance.now();
+function buildAtmo() {
+  atmoGroup.clear();
+  atmo = { fog: makeCloud(900), haze: makeCloud(260), co2: makeCloud(700), bub: makeCloud(160, { additive: true }), sparks: makeCloud(500, { additive: true }) };
+  atmo.bub.pts.material.uniforms.color.value.set(0x9fd8ff);
+  atmo.sparks.pts.material.uniforms.color.value.set(0xffb040);
+  atmo.co2.pts.material.uniforms.color.value.set(0xf2f6ff);
+}
+const R = (a, b) => a + Math.random() * (b - a);
+function stepAtmo() {
+  if (!atmo || !state || !rig) return;
+  const t = performance.now(), dt = Math.min(0.05, (t - lastAtmo) / 1000); lastAtmo = t;
+  const sx = state.sfx || {}, cfg = sx.cfg || {};
+  // light in the room tints the smoke a little
+  let lr = 0, lg = 0, lb = 0, nL = 0;
+  for (const f of rig.fixtures) { const c = state.fixtures?.[f.name]; if (c && c[0]) { tmpC.set(c[0]); lr += tmpC.r; lg += tmpC.g; lb += tmpC.b; nL++; } }
+  const tint = nL ? new THREE.Color(lr / nL, lg / nL, lb / nL) : new THREE.Color(0, 0, 0);
+  atmo.fog.pts.material.uniforms.color.value.setRGB(0.55 + 0.45 * tint.r, 0.56 + 0.44 * tint.g, 0.6 + 0.4 * tint.b);
+  atmo.haze.pts.material.uniforms.color.value.copy(atmo.fog.pts.material.uniforms.color.value);
+  let fogging = false;
+  for (const f of rig.fixtures) {
+    const roles = f.sfx || []; if (!roles.length) continue;
+    const yaw = (f.yaw || 0) * Math.PI / 180, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const x = f.x, y = f.y + 0.1, z = f.z;
+    if (roles.includes('fog') && sx.fog) {
+      fogging = true;
+      const thick = cfg.fog_level ?? 1, rate = 220 * thick * dt;    // thicker blast: more, denser puffs
+      for (let i = 0; i < rate; i++)
+        spawn(atmo.fog, x + fx * .25, y, z + fz * .25, fx * R(2.5, 4.5) + R(-.5, .5), R(-.1, .4), fz * R(2.5, 4.5) + R(-.5, .5), R(5, 9), R(.25, .45), .16 + .22 * thick, R(.25, .5));
+    }
+    if (roles.includes('co2') && sx.co2) {
+      for (let i = 0; i < 420 * dt; i++)
+        spawn(atmo.co2, x + R(-.04, .04), y + .2, z + R(-.04, .04), R(-.35, .35), R(7, 10), R(-.35, .35), R(.7, 1.2), R(.18, .3), .55, 1.4);
+    }
+    if (roles.includes('bubbles') && sx.bubbles) {
+      for (let i = 0; i < 30 * dt; i++)
+        spawn(atmo.bub, x, y + .2, z, fx * R(.4, 1.2) + R(-.3, .3), R(.2, .8), fz * R(.4, 1.2) + R(-.3, .3), R(4, 8), R(.06, .12), .9);
+    }
+    if (roles.includes('sparks') && sx.sparks_firing) {
+      const h = Math.max(.2, sx.sparks_height ?? .8);
+      for (let i = 0; i < 380 * dt; i++)
+        spawn(atmo.sparks, x + R(-.05, .05), y + .15, z + R(-.05, .05), R(-.5, .5), R(4, 7) * h, R(-.5, .5), R(.5, 1.1), R(.03, .06), 1);
+    }
+  }
+  // haze: a fine, even layer that fills the room from the hazer level (and lingers after fog)
+  const hz = rig.fixtures.some(f => (f.sfx || []).includes('haze')) ? (sx.haze || 0) : 0;
+  hazeAmt += ((Math.max(hz, fogging ? .55 : 0)) - hazeAmt) * dt * (hazeAmt < hz ? .35 : .05);
+  for (let i = 0; i < 40 * hazeAmt * dt * 10; i++)
+    spawn(atmo.haze, R(-7, 7), R(.3, 4.5), R(-6, 4), R(-.08, .08), R(-.02, .03), R(-.08, .08), R(10, 16), R(4, 7), .022 + .035 * hazeAmt);
+  stepCloud(atmo.fog, dt, { drag: .55, rise: .06, floor: .05 });
+  stepCloud(atmo.co2, dt, { drag: 1.6, gravity: 0, floor: 0 });
+  stepCloud(atmo.bub, dt, { drag: .4, rise: .02, gravity: .05, floor: .02 });
+  stepCloud(atmo.sparks, dt, { drag: .3, gravity: 9.8, floor: 0 });
+  stepCloud(atmo.haze, dt, { drag: .2 });
+}
+const hasAtmoGear = () => rig?.fixtures.some(f => (f.sfx || []).some(r => r === 'fog' || r === 'haze'));
+const beamHaze = () => hasAtmoGear() ? 0.55 + 0.9 * Math.min(1, hazeAmt) : 1;   // beams show more in haze
+window.__atmo = () => ({ hazeAmt, alive: atmo ? Object.fromEntries(Object.entries(atmo).map(([k, c]) => [k, Array.from(c.alpha).filter(a => a > 0).length])) : {} });
 
 const fxGroup = new THREE.Group(); scene.add(fxGroup);
 let fxObjs = {};   // name -> {root, head, body, base, beams[{lens, cone, spot}], ...}
@@ -471,7 +580,7 @@ function paint() {
   for (const f of rig.fixtures) {
     const o = fxObjs[f.name]; if (!o) continue;
     if (o.isSfx) {
-      const on = f.sfx?.some(r => (r === 'fog' && state.sfx.fog) || (r === 'bubbles' && state.sfx.bubbles) || (r === 'sparks' && state.sfx.sparks_firing) || (r === 'haze' && state.sfx.haze > 0));
+      const on = f.sfx?.some(r => (r === 'fog' && state.sfx.fog) || (r === 'bubbles' && state.sfx.bubbles) || (r === 'sparks' && state.sfx.sparks_firing) || (r === 'haze' && state.sfx.haze > 0) || (r === 'co2' && state.sfx.co2));
       o.body.material.emissive = new THREE.Color(on ? (f.sfx.includes('sparks') ? 0xffaa33 : 0x8899ff) : 0x000000);
       o.body.material.emissiveIntensity = on ? 0.9 : 0;
       continue;
@@ -510,7 +619,7 @@ function paint() {
       tmpC.set(hex);
       const lum = Math.max(tmpC.r, tmpC.g, tmpC.b);
       b.lens.material.color.copy(tmpC);
-      b.cone.material.color.copy(tmpC); b.cone.material.opacity = Math.min(.8, o.look.cone * coneK) * (lum > 0 ? 1 : 0);
+      b.cone.material.color.copy(tmpC); b.cone.material.opacity = Math.min(.85, o.look.cone * coneK * beamHaze()) * (lum > 0 ? 1 : 0);
       b.spot.material.color.copy(tmpC); b.spot.material.opacity = Math.min(1, o.look.spot * spotK) * (lum > 0 ? 1 : 0);
       if (!first) first = tmpC.clone();
     });
@@ -524,7 +633,7 @@ function paint() {
   $('hudSec').textContent = state.scene ? `scene: ${state.scene}` : (state.ov.autopilot ? state.section : 'manual');
   $('hudBpm').textContent = `${Math.round(state.bpm)} BPM`;
 }
-function loop() { controls.update(); paint(); renderer.render(scene, camera); requestAnimationFrame(loop); }
+function loop() { controls.update(); paint(); stepAtmo(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 
 // ---------------------------------------------------------------- picking + dragging
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -767,7 +876,7 @@ async function bParse() {
   bRoles = r.roles; bKinds = r.kinds;
   if ($('bText').value.trim()) bChans = r.channels.map(c => ({ label: c.label, role: c.role }));
   const roles = bChans.map(c => c.role);
-  const guess = roles.some(r => r === 'pan') ? 'spot' : roles.some(r => ['fog', 'haze', 'bubbles', 'sparks'].includes(r)) ? 'sfx' : roles.filter(r => r === 'red').length > 1 ? 'bar' : 'par';
+  const guess = roles.some(r => r === 'pan') ? 'spot' : roles.some(r => ['fog', 'haze', 'bubbles', 'sparks', 'co2'].includes(r)) ? 'sfx' : roles.filter(r => r === 'red').length > 1 ? 'bar' : 'par';
   const sel = $('bKind').value; renderBuilder(); $('bKind').value = sel && bChans.length === 0 ? sel : guess;
 }
 $('bOpen').onclick = async () => { $('builder').style.display = 'block'; if (!bRoles.length) await bParse(); };
@@ -952,6 +1061,7 @@ $('sceneStore').onclick = async () => {
     if ($('cueHaze').value !== '') sfx.haze = +$('cueHaze').value;
     if ($('cueBub').value) sfx.bubbles = $('cueBub').value === 'on';
     if (+$('cueSparks').value > 0) sfx.sparks = +$('cueSparks').value;
+    if (+$('cueCo2').value > 0) sfx.co2 = +$('cueCo2').value;
     const r = await api('/api/scene', { name, fade: +$('cueFade').value || 0, sfx: Object.keys(sfx).length ? sfx : undefined });
     rig.scenes = r.scenes; renderScenes(); $('sceneName').value = '';
     flash($('progMsg'), `Stored "${name}".`, true);
@@ -1020,7 +1130,7 @@ function renderScenesActive() {
 }
 (async () => {
   rig = await api('/api/rig');
-  buildStage(); buildFixtures(); renderList(); renderScenes(); renderPositions(); renderPatch(); setCam('persp'); resize();
+  buildStage(); buildAtmo(); buildFixtures(); renderList(); renderScenes(); renderPositions(); renderPatch(); setCam('persp'); resize();
   histReset();
   loop(); poll(); loadLibrary();
 })();

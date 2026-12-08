@@ -139,7 +139,7 @@ def test_rig_save_conflict_is_rejected_and_nothing_changes(server):
     code, j = post(base + "/api/rig", rig)
     assert code == 400 and "overlaps" in j["error"]
     assert open(path).read() == before
-    assert len(show.fixtures) == 11
+    assert len(show.fixtures) == 13
 
 
 def test_rig_save_applies_live_and_keeps_backup(server):
@@ -159,7 +159,7 @@ def test_rig_save_applies_live_and_keeps_backup(server):
     st = json.loads(get(base + "/state")[2])
     assert "New Par" in st["fixtures"] and 1 in show.frames  # universe 2 is now output
     # the saved file reloads cleanly
-    assert len(load_patch(path)) == 12
+    assert len(load_patch(path)) == 14
 
 
 def test_store_and_delete_cue_and_position(server):
