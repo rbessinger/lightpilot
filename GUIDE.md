@@ -9,7 +9,7 @@ on a small standalone Linux box later.
 
 ---
 
-## Saturday checklist
+## Checklist
 
 ### 1. Buy a USB DMX interface (the only thing you need)
 
