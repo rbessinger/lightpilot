@@ -70,6 +70,7 @@ class Show:
         self.usb_output = output      # the USB interface (or preview), even when universes are routed elsewhere
         self.midi = Midi(self)
         self.now = None               # the track on air in Serato
+        self.clients = {}             # devices using the web pages: ip -> {ua, role, page, seen}
         self.song_cues_fired = set()
 
     # ---------------------------------------------------------------- global settings + audio input
@@ -632,7 +633,7 @@ def validate_venue(v: dict) -> dict:
 
 def settings_payload(show: Show) -> dict:
     a = show.analyzer
-    return {"settings": show.settings, "inputs": show.list_inputs(), "input": getattr(show, "input_name", None),
+    return {"settings": {k: v for k, v in show.settings.items() if k != "auth_secret"}, "inputs": show.list_inputs(), "input": getattr(show, "input_name", None),
             "audio_live": getattr(show, "audio_live", False),
             "output": show.output.name if show.output_ok else "DMX disconnected",
             "level": round(a.level, 3), "rms_db": round(a.rms_db, 1), "bpm": round(a.bpm, 1),
@@ -647,9 +648,65 @@ def serve(show: Show, port: int):
         with open(os.path.join(HERE, name), "rb") as f:
             return f.read()
 
+    import hashlib
+    import hmac
+    import secrets
+    if not show.settings.get("auth_secret"):
+        show.settings = settings_mod.validate({**show.settings, "auth_secret": secrets.token_hex(16)})
+        try:
+            settings_mod.save(show.settings, show.settings_path)
+        except Exception:
+            pass
+
+    def token(pin):
+        return hmac.new(show.settings["auth_secret"].encode(), pin.encode(), hashlib.sha256).hexdigest()[:32]
+
+    MC_GET = ("/show", "/show/", "/mc", "/mc/", "/state", "/login", "/api/status", "/api/go", "/api/back",
+              "/api/release", "/favicon.ico")
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def _role(self):
+            """full | mc | None. This computer, and everyone when no PIN is set, gets full control."""
+            ip = self.client_address[0]
+            pin, mc = show.settings.get("pin", ""), show.settings.get("mc_pin", "")
+            local = ip in ("127.0.0.1", "::1") or ip.startswith("::ffff:127.")
+            if (local and getattr(show, "trust_local", True)) or not (pin or mc):
+                return "full"
+            cookies = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            given = (self.headers.get("X-LightPilot-PIN") or (q.get("pin") or [""])[0]).strip()
+            if pin and (cookies.get("lp_auth") == token(pin) or given == pin):
+                return "full"
+            if mc and (cookies.get("lp_mc") == token(mc) or given == mc):
+                return "mc"
+            if not pin:
+                return "full"        # only an MC PIN is set: everything else stays open
+            return None
+
+        def _gate(self, path, post=False):
+            """True when the request may go ahead; otherwise answers it (login page or 401)."""
+            role = self._role()
+            ua = (self.headers.get("User-Agent") or "")[:160]
+            show.clients[self.client_address[0]] = {"ip": self.client_address[0], "ua": ua, "role": role or "locked",
+                                                    "page": path if not path.startswith(("/api", "/state", "/static")) else
+                                                    show.clients.get(self.client_address[0], {}).get("page", ""),
+                                                    "seen": time.time()}
+            if path.startswith("/static/") or path in ("/login", "/api/login"):
+                return True
+            if role == "full":
+                return True
+            if role == "mc" and (path in MC_GET or path.startswith("/api/cue/")):
+                return True
+            if not post and not path.startswith(("/api", "/state", "/cmd")):
+                self.send_response(302)
+                self.send_header("Location", "/login?next=" + urllib.parse.quote(self.path))
+                self.end_headers()
+            else:
+                self._json({"error": "locked: enter the PIN"}, 401)
+            return False
 
         def _send(self, code, body, ctype="application/json"):
             self.send_response(code)
@@ -663,6 +720,14 @@ def serve(show: Show, port: int):
 
         def do_GET(self):
             path = self.path.split("?")[0]
+            if not self._gate(path):
+                return
+            if path == "/login":
+                return self._send(200, page("login.html"), CTYPES[".html"])
+            if path == "/api/clients":
+                now = time.time()
+                return self._json({"clients": sorted([c for c in show.clients.values() if now - c["seen"] < 30],
+                                                     key=lambda c: c["ip"])})
             if path == "/state":
                 self._json(show.state())
             elif path == "/api/rig":
@@ -717,8 +782,24 @@ def serve(show: Show, port: int):
         def do_POST(self):
             n = int(self.headers.get("Content-Length", 0))
             path = self.path.split("?")[0]
+            if not self._gate(path, post=True):
+                return
             try:
                 d = json.loads(self.rfile.read(n) or b"{}")
+                if path == "/api/login":
+                    given = "".join(ch for ch in str(d.get("pin", "")) if ch.isdigit())
+                    pin, mc = show.settings.get("pin", ""), show.settings.get("mc_pin", "")
+                    role = "full" if pin and given == pin else "mc" if mc and given == mc else None
+                    if not role:
+                        time.sleep(0.6)           # slows down guessing
+                        return self._json({"ok": False, "error": "Wrong PIN"}, 401)
+                    body = json.dumps({"ok": True, "role": role}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Set-Cookie", f"{'lp_auth' if role == 'full' else 'lp_mc'}={token(given)}; Path=/; Max-Age=31536000; SameSite=Lax")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 if path == "/api/rig":
                     show.apply_rig(d)
                     return self._json({"ok": True, "rig": show.rig_doc()})

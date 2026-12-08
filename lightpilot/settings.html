@@ -180,10 +180,24 @@
   </div>
 </div>
 
-<h2>Phone and control</h2>
+<h2>Phones, tablets and other people</h2>
 <div class="card">
-  <p class="help" style="margin-top:0">Controller on your phone (same Wi-Fi): <code id="url"></code></p>
-  <p class="help">Stream Deck / Companion: HTTP GET <code id="api"></code> · OSC port <code id="osc"></code></p>
+  <p class="help" style="margin-top:0">Any number of phones, tablets and laptops on the same Wi-Fi can open <code id="url"></code> at once. They all stay in sync.</p>
+  <div class="field">
+    <label>Connected now</label>
+    <div id="clients" class="help">…</div>
+  </div>
+  <div class="field">
+    <label>Control PIN <span id="pinState"></span></label>
+    <div class="row" style="margin:6px 0 0"><input id="pin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits, blank = no PIN" style="flex:1;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px"><button id="pinSave">Set</button></div>
+    <p class="help">Locks the controller, Rig Studio and Settings on every other device until the PIN is entered once. Use it on venue Wi-Fi so a guest can't stumble into your lights. This computer never asks.</p>
+  </div>
+  <div class="field">
+    <label>MC PIN <span id="mcState"></span></label>
+    <div class="row" style="margin:6px 0 0"><input id="mcpin" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits, blank = off" style="flex:1;background:#0f0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px"><button id="mcSave">Set</button></div>
+    <p class="help">Give this one to an MC or planner: it opens only the run-of-show page (GO, Back, Back to party).</p>
+  </div>
+  <p class="help">Stream Deck / Companion: HTTP GET <code id="api"></code> (with a PIN set, add <code>?pin=YOURPIN</code> to each URL) · OSC port <code id="osc"></code></p>
 </div>
 
 <h2>Software</h2>
@@ -228,7 +242,7 @@ function render() {
   $('url').textContent = P.url; $('api').textContent = P.url + '/api/go'; $('osc').textContent = P.osc_port;
   if (R === null || !document.activeElement || !document.activeElement.closest('#routes')) { R = JSON.parse(JSON.stringify(s.routes || {})); renderRoutes(); }
   $('auto').checked = s.auto_update;
-  $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('avib').checked = s.audio_vibe !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
+  renderPins(); $('ser').checked = s.serato; $('gvib').checked = s.genre_vibe; $('agc').checked = s.auto_gain !== false; $('avib').checked = s.audio_vibe !== false; $('ver').textContent = P.version; $('showfile').textContent = P.show_file;
 }
 $('input').onchange = e => save({ audio_input: e.target.value || null });
 $('gain').oninput = e => $('gainV').textContent = e.target.value + '%';
@@ -244,6 +258,34 @@ $('ser').onchange = e => save({ serato: e.target.checked });
 $('gvib').onchange = e => save({ genre_vibe: e.target.checked });
 $('agc').onchange = e => save({ auto_gain: e.target.checked });
 $('avib').onchange = e => save({ audio_vibe: e.target.checked });
+async function setPin(key, val) {
+  await save({ [key]: val });
+  if (key === 'pin' && val) await fetch('/api/login', {method:'POST', body: JSON.stringify({pin: val})});   // keep this device signed in
+  renderPins();
+}
+function renderPins() {
+  const s = P.settings;
+  $('pinState').textContent = s.pin ? '· on' : '· off'; $('mcState').textContent = s.mc_pin ? '· on' : '· off';
+  if (document.activeElement !== $('pin')) $('pin').value = s.pin || '';
+  if (document.activeElement !== $('mcpin')) $('mcpin').value = s.mc_pin || '';
+}
+$('pinSave').onclick = () => setPin('pin', $('pin').value.trim());
+$('mcSave').onclick = () => setPin('mc_pin', $('mcpin').value.trim());
+function devName(ua) {
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua))) return 'iPad';
+  if (/iPhone/.test(ua)) return 'iPhone'; if (/Android/.test(ua)) return 'Android';
+  if (/Companion|node|curl|python/i.test(ua)) return 'Companion / script';
+  if (/Windows/.test(ua)) return 'Windows'; if (/Macintosh/.test(ua)) return 'Mac'; if (/Linux/.test(ua)) return 'Linux';
+  return 'Device';
+}
+async function clients() {
+  try {
+    const j = await (await fetch('/api/clients')).json();
+    $('clients').innerHTML = j.clients.map(c => `${devName(c.ua)} · ${c.ip}${c.page ? ' · ' + c.page : ''}${c.role === 'mc' ? ' · MC' : c.role === 'locked' ? ' · locked' : ''}`).join('<br>') || 'Just this device.';
+  } catch (e) {}
+  setTimeout(clients, 3000);
+}
+clients();
 $('reconnect').onclick = async () => {
   $('reconnect').textContent = 'Reconnecting…';
   const j = await (await fetch('/api/dmx/reconnect', {method:'POST', body:'{}'})).json();

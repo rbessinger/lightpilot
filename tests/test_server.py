@@ -280,3 +280,29 @@ def test_interface_unplug_and_replug_recovers():
     time.sleep(1.5)
     assert out.sent > before + 20 and show.state()["output"] == "flaky"
     show.running = False
+
+
+def test_pin_locks_other_devices_and_mc_pin_opens_only_run_of_show(server):
+    show, base, _osc, _path = server
+    show.trust_local = False                 # pretend this test is another phone on the Wi-Fi
+    assert get(base + "/state")[0] == 200, "no PIN: open"
+    show.apply_settings({**show.settings, "pin": "2468", "mc_pin": "1357"})
+    assert get(base + "/state")[0] == 401
+    code, _ct, _b = get(base + "/settings")
+    assert code == 200                       # urllib follows the redirect to the login page
+    assert b"Enter the PIN" in _b or b"PIN" in _b
+    assert get(base + "/api/go?pin=2468")[0] == 200, "Companion can pass the PIN"
+    assert get(base + "/api/blackout/toggle?pin=1357")[0] == 401, "MC PIN can't reach the rig controls"
+    assert get(base + "/api/go?pin=1357")[0] == 200 and get(base + "/show?pin=1357")[0] == 200
+    code, j = post(base + "/api/login", {"pin": "0000"})
+    assert code == 401
+    req = urllib.request.Request(base + "/api/login", data=json.dumps({"pin": "2468"}).encode())
+    with urllib.request.urlopen(req, timeout=5) as r:
+        cookie = r.headers.get("Set-Cookie").split(";")[0]
+    req = urllib.request.Request(base + "/state", headers={"Cookie": cookie})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        assert r.status == 200
+    clients = json.loads(get(base + "/api/clients?pin=2468")[2])["clients"]
+    assert clients and clients[0]["ip"] == "127.0.0.1"
+    assert "auth_secret" not in json.loads(get(base + "/api/settings?pin=2468")[2])["settings"]
+    show.trust_local = True

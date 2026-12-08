@@ -88,3 +88,10 @@ SNAP = dict(t=10.0, level=.5, e_short=.4, e_long=.35, high_short=.1, high_long=.
 @pytest.fixture
 def snap():
     return dict(SNAP)
+
+
+@pytest.fixture(autouse=True)
+def _private_settings(tmp_path, monkeypatch):
+    """Tests never touch the real settings.json."""
+    from lightpilot import settings as settings_mod
+    monkeypatch.setattr(settings_mod, "PATH", str(tmp_path / "settings.json"))

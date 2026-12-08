@@ -37,14 +37,15 @@
   <div>
     <h1>LightPilot is running</h1>
     <p id="status">Checking…</p>
-    <p>Scan with your phone's camera (same Wi-Fi as this Mac) to open the controller:</p>
+    <p>Scan with a phone or tablet camera (same Wi-Fi as this computer) to open the controller:</p>
     <div class="url">{{URL}}</div><br>
     <a class="btn" href="/both" target="_blank">Controller + Rig Studio</a>
     <a class="btn alt" href="/" target="_blank">Controller</a>
     <a class="btn alt" href="/rig" target="_blank">Rig Studio</a>
     <a class="btn alt" href="/show" target="_blank">Run of show (MC)</a>
     <a class="btn alt" href="/settings" target="_blank">Settings</a>
-    <p><small>Each opens in its own tab, so you can keep any of them open at the same time, on this Mac and on your phone.</small></p>
+    <p><small>Each opens in its own tab, so you can keep any of them open at the same time, here and on any number of phones and tablets.</small></p>
+    <p><small id="devs"></small></p>
     <div class="upd" id="upd">
       <div><b>LightPilot <span id="ver">…</span></b> · <span id="updStatus">checking for updates…</span></div>
       <ul id="changes"></ul>
@@ -58,6 +59,11 @@
   </div>
 </div>
 <script>
+(async function devs() {
+  try { const j = await (await fetch('/api/clients')).json(); const n = j.clients.filter(c => !['127.0.0.1', '::1'].includes(c.ip)).length;
+    document.getElementById('devs').textContent = n ? `${n} other device${n > 1 ? 's' : ''} connected right now.` : 'No other devices connected yet.'; } catch (e) {}
+  setTimeout(devs, 4000);
+})();
   const url = "{{URL}}";
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   document.getElementById('qr').innerHTML = qr.createImgTag(8, 0);

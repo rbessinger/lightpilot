@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LightPilot: enter PIN</title>
+<script src="/static/lp.js"></script>
+<style>
+  :root { --bg:#0b0b0f; --card:#16161d; --line:#2a2a35; --text:#f2f2f5; --dim:#8a8a99; --accent:#ff3c5a; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text); font:15px -apple-system, system-ui, sans-serif; }
+  .box { width:min(340px, 90vw); text-align:center; }
+  h1 { font-size:18px; letter-spacing:.12em; margin:0 0 6px; }
+  p { color:var(--dim); margin:0 0 18px; line-height:1.45; }
+  .dots { display:flex; justify-content:center; gap:12px; margin-bottom:18px; height:16px; }
+  .dots i { width:14px; height:14px; border-radius:50%; border:2px solid var(--line); }
+  .dots i.on { background:var(--text); border-color:var(--text); }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .pad button { font:600 22px -apple-system, system-ui, sans-serif; padding:18px 0; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  .pad button.go { background:var(--accent); border-color:var(--accent); color:#fff; font-size:16px; }
+  .err { color:var(--accent); min-height:20px; margin-top:12px; }
+  .lpnav-float { display:none; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>LIGHTPILOT</h1>
+  <p>This rig is locked. Enter the PIN from the person running the lights.</p>
+  <div class="dots" id="dots"></div>
+  <div class="pad" id="pad"></div>
+  <div class="err" id="err"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let pin = '';
+const keys = ['1','2','3','4','5','6','7','8','9','⌫','0','OK'];
+$('pad').innerHTML = keys.map(k => `<button class="${k === 'OK' ? 'go' : ''}" data-k="${k}">${k}</button>`).join('');
+function draw() { $('dots').innerHTML = Array.from({length: Math.max(4, pin.length)}, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join(''); }
+async function go() {
+  const r = await fetch('/api/login', {method:'POST', body: JSON.stringify({pin})});
+  const j = await r.json();
+  if (j.ok) {
+    const next = new URLSearchParams(location.search).get('next');
+    location.href = j.role === 'mc' ? '/show' : (next && next.startsWith('/') ? next : '/');
+  } else { $('err').textContent = 'Wrong PIN'; pin = ''; draw(); }
+}
+$('pad').onclick = e => {
+  const k = e.target.dataset.k; if (!k) return;
+  $('err').textContent = '';
+  if (k === '⌫') pin = pin.slice(0, -1); else if (k === 'OK') return go(); else if (pin.length < 8) pin += k;
+  draw();
+};
+document.addEventListener('keydown', e => {
+  if (/^\d$/.test(e.key) && pin.length < 8) pin += e.key; else if (e.key === 'Backspace') pin = pin.slice(0, -1); else if (e.key === 'Enter') return go();
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

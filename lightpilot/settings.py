@@ -28,6 +28,9 @@ DEFAULTS = {
     "routes": {},               # per-universe DMX output; empty = everything to the USB interface
     "last_show": None,          # the show (venue) that opens at startup
     "usb_type": "auto",         # auto | pro (ENTTEC Pro style) | open (Open DMX / FTDI) | udmx
+    "pin": "",                  # optional PIN for other devices on the network (this computer never needs it)
+    "mc_pin": "",               # optional PIN that only opens the run-of-show page
+    "auth_secret": "",          # random, made once; signs the login cookies
 }
 CHOICES = {"strobe_limit": ("full", "gentle", "off"), "usb_type": ("auto", "pro", "open", "udmx")}
 RANGES = {"gain": (0.1, 4.0), "gate_db": (-75.0, -25.0), "master_max": (0.1, 1.0), "mover_range": (0.0, 1.0)}
@@ -61,6 +64,11 @@ def validate(s: dict) -> dict:
             out[k] = str(v) if v not in (None, "", "auto") else None
         elif k in ("auto_update", "serato", "genre_vibe", "auto_gain", "audio_vibe"):
             out[k] = bool(v)
+        elif k in ("pin", "mc_pin"):
+            v = "".join(ch for ch in str(v or "") if ch.isdigit())[:8]
+            out[k] = v if len(v) >= 4 else ""
+        elif k == "auth_secret":
+            out[k] = str(v or "")[:64]
         elif k == "default_style":
             from .engine import norm_style
             out[k] = norm_style(v)
