@@ -63,6 +63,7 @@
   .gear { padding:5px 10px; font-size:11px; border-radius:99px; text-transform:none; letter-spacing:0; color:var(--text); background:var(--card); border:1px solid var(--line); font-weight:600; }
   button.perf small { display:block; font-size:10px; font-weight:500; color:var(--dim); margin-top:3px; letter-spacing:.3px; }
   button.perf.on small { color:#fff; }
+  .mini-l { display:block; font-size:12px; color:var(--dim); margin:6px 0 4px; }
   .grow { display:flex; align-items:center; gap:8px; margin:4px 0; }
   .grow span { flex:0 0 30%; font-size:13px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .grow .seg { flex:1; margin:0; }
@@ -231,6 +232,11 @@
   <button data-lt="pal" class="on">Colors</button><button data-lt="fx">Effects</button><button data-lt="mv" id="mvTab">Movement</button>
 </div>
 <div id="lt-pal" class="lt">
+  <label class="mini-l">How groups' colors relate</label>
+  <div class="chips" id="harm">
+    <button data-h="">Auto</button><button data-h="same">Same</button><button data-h="analogous">Neighbors</button>
+    <button data-h="complement">Opposites</button><button data-h="split">Split</button><button data-h="triad">Triad</button>
+  </div>
   <div class="chips" id="palCats"></div>
   <p class="note" id="poolNote"></p>
   <input class="search" id="palSearch" placeholder="Search colors (e.g. pink, ocean, gold)">
@@ -392,6 +398,11 @@ function renderPalCats() {
     ? 'Autopilot picks from every palette to fit the vibe and the song. Pick a category to keep it to those colors, or tap a palette to hold it.'
     : `Autopilot now only picks ${lab} colors. Tap a palette to hold it, or All to open it back up.`;
 }
+document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => cmd('harmony', b.dataset.h || null));
+function renderHarm() {
+  if (!S) return;
+  document.querySelectorAll('[data-h]').forEach(b => b.classList.toggle('on', (S.harmony_lock || '') === b.dataset.h));
+}
 function renderPalGrid() {
   const q = $('palSearch').value.trim().toLowerCase();
   const list = LOOKS.palettes.filter(p => (palCat === 'all' || p.tags.includes(palCat)) && (!q || p.name.toLowerCase().includes(q) || p.tags.some(t => t.includes(q))));
@@ -466,6 +477,7 @@ async function poll() {
     $('bpm').textContent = Math.round(S.bpm) + (S.link ? ' L' : '');
     const kl = (S.audio || {}).kick_lock || 0;
     $('bpmL').textContent = kl >= 0.6 ? 'BPM · locked' : kl > 0 ? 'BPM · finding' : 'BPM';
+    renderHarm();
     $('eff').textContent = (S.effect_name || S.effect).split(' · ')[0];
     $('beat').textContent = (Math.floor(S.beat) % 4) + 1;
     $('lvl').style.width = Math.round(S.level * 100) + '%';

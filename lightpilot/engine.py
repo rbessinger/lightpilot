@@ -110,6 +110,20 @@ def saturate(c, s):
     return colorsys.hls_to_rgb(h, l, min(1, sat * s))
 
 
+def is_whiteish(c):
+    h, s, v = colorsys.rgb_to_hsv(*c)
+    return s < 0.15 and v > 0.6
+
+
+def hue_shift(c, deg):
+    h, l, sat = colorsys.rgb_to_hls(*c)
+    return colorsys.hls_to_rgb((h + deg / 360) % 1.0, l, sat)
+
+
+# how groups relate to each other's colours (degrees of hue rotation per group)
+HARMONIES = {"same": 0, "complement": 180, "split": 150, "triad": 120, "analogous": 35}
+
+
 class Engine:
     def __init__(self, fixtures, style: str = "club"):
         self.fixtures = fixtures
@@ -285,6 +299,45 @@ class Engine:
             return
         self.palette = lib.pick_palette(self.rng, self.style, self.section, avoid=self.palette, pool=self.palette_pool)
         self.last_palette_change = int(a["beat"])
+        self._new_harmony()
+
+    def _new_harmony(self):
+        """Groups get their own colours that belong together (complementary, split, triad, analogous),
+        and one group is the 'accent' that is allowed to go white on hits and builds."""
+        r = self.rng
+        gentle = self.style in GENTLE_STYLES
+        opts = ["same", "analogous", "analogous"] if gentle else ["complement", "split", "triad", "analogous", "same"]
+        self.harmony = getattr(self, "harmony_lock", None) or r.choice(opts)
+        ng = max(1, len(getattr(self, "groups", []) or [1]))
+        self.accent_group = r.randrange(ng)
+
+    def _group_of(self, i):
+        for g, grp in enumerate(self.groups):
+            if i in grp["cells"]:
+                return g
+        return 0
+
+    def _accent_cells(self):
+        """Cells allowed to go white: the accent group, or every other light when there's one group."""
+        if not self.groups:
+            return set()
+        g = getattr(self, "accent_group", 0) % len(self.groups)
+        cells = self.groups[g]["cells"]
+        lights = [i for i, (f, _c) in enumerate(self.cells) if not f.profile.is_mover]
+        own = [i for i in cells if i in lights]
+        if len(self.groups) == 1 or (lights and len(own) > len(lights) / 2):
+            return set(cells[g % 2::2])        # a big group: every other light, never the whole rig
+        return set(cells)
+
+    def group_palette(self, pal, g):
+        """Palette for group g: hue-rotated by the harmony, with near-whites swapped for real colour
+        (straight white is kept for the accent group and for hits)."""
+        deg = HARMONIES.get(getattr(self, "harmony", "same"), 0) * g
+        out = [hue_shift(c, deg) if deg and not is_whiteish(c) else c for c in pal]
+        coloured = [c for c in out if not is_whiteish(c)]
+        if coloured and g != getattr(self, "accent_group", 0):
+            out = [c if not is_whiteish(c) else coloured[i % len(coloured)] for i, c in enumerate(out)]
+        return out
 
     def _new_effect(self, a, force=False):
         """Pick an effect per group (contrasting patterns) and a movement for the moving heads."""
@@ -382,19 +435,26 @@ class Engine:
             pos = int(beat * steps * sp) % max(1, self.n)
             ramp = min(1.0, 0.4 + beats_in / 24)
             whiten = min(0.7, beats_in / 32)
+            acc = self._accent_cells()
             for i, L in enumerate(looks):
-                base = mix(pal[i % len(pal)], (1, 1, 1), whiten)
+                g = self._group_of(i)
+                gp = self.group_palette(pal, g)
+                base = mix(gp[i % len(gp)], (1, 1, 1), whiten if i in acc else whiten * 0.25)
                 L.rgb = base
                 L.intensity = ramp * (1.0 if i == pos else 0.35)
                 if st["build_strobe"] and beats_in > 28:
                     L.intensity, L.strobe = ramp, 0.6
         elif sec == "drop":
+            # the hit: the accent group goes white, everyone else slams their own colour
+            acc = self._accent_cells()
             if st["flash"] and beats_in < 1:
-                for L in looks:
-                    L.rgb, L.intensity = (1, 1, 1), 1.0
+                for i, L in enumerate(looks):
+                    gp = self.group_palette(pal, self._group_of(i))
+                    L.rgb, L.intensity = ((1, 1, 1) if i in acc else saturate(gp[i % len(gp)], 1.4)), 1.0
             elif st["drop_strobe"] > 0 and beats_in < (1 if st["flash"] else 0) + st["drop_strobe"]:
-                for L in looks:
-                    L.rgb, L.intensity, L.strobe = (1, 1, 1), 1.0, 0.85
+                for i, L in enumerate(looks):
+                    gp = self.group_palette(pal, self._group_of(i))
+                    L.rgb, L.intensity, L.strobe = ((1, 1, 1) if i in acc else saturate(gp[i % len(gp)], 1.4)), 1.0, 0.85
             else:
                 self._groove(looks, pal, beat, phase, a, sp, hard=True)
         else:  # groove
@@ -595,8 +655,12 @@ class Engine:
         neighbouring groups contrast."""
         sp = STYLES[self.style]["speed"]
         ng = max(1, len(self.groups))
-        shift = max(1, len(pal) // ng) if ng > 1 else 0
+        harm = getattr(self, "harmony", "same")
+        shift = (max(1, len(pal) // ng) if ng > 1 else 0) if harm == "same" else 0
+        base_pal = pal
+        acc = self._accent_cells()
         for g, grp in enumerate(self.groups):
+            pal = self.group_palette(base_pal, g)
             eff = lib.EFFECTS.get(self.group_fx[g] if g < len(self.group_fx) else "pulse", lib.EFFECTS["pulse"])
             if self.limits["strobe"] == "off" and eff["pattern"] in ("pop", "lightning"):
                 eff = lib.EFFECTS["sparkle.beat"]       # no flashing effects when strobing is off
@@ -608,7 +672,7 @@ class Engine:
                 L = looks[idx]
                 col = self._palette_at(pal, ((ck + g * shift) % len(pal)) / len(pal))
                 if white:
-                    col = mix(col, (1, 1, 1), min(1.0, white))
+                    col = mix(col, (1, 1, 1), min(1.0 if idx in acc else 0.3, white))
                 L.rgb = saturate(col, 1.3) if hard else col
                 L.intensity = max(0.0, min(1.0, level(inten)))
 
@@ -823,6 +887,9 @@ class Engine:
                 self.palette_lock = value if value in PALETTES else None
                 if self.palette_lock:
                     self.palette = value
+            elif action == "harmony":
+                self.harmony_lock = value if value in HARMONIES else None
+                self.harmony = self.harmony_lock or getattr(self, "harmony", "same")
             elif action == "palette_pool":
                 self.palette_pool = value if value and any(value in p["tags"] for p in lib.PALETTES.values()) else None
                 if self.palette_pool and not self.palette_lock:

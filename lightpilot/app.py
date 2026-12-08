@@ -417,7 +417,8 @@ class Show:
             "bpm": s.get("bpm", 0), "beat": s.get("beat", 0), "level": s.get("level", 0),
             "link": s.get("link", False), "ov": {k: v for k, v in e.ov.items() if k not in ("manual_color",)},
             "perf": e.perf, "fx_view": e.fx_view,
-            "fixture_groups": sorted({(f.group or "wash") for f in self.fixtures}), "history": e.history, "raw_channels": len(self.raw),
+            "fixture_groups": sorted({(f.group or "wash") for f in self.fixtures}),
+            "harmony": getattr(e, "harmony", "same"), "harmony_lock": getattr(e, "harmony_lock", None), "history": e.history, "raw_channels": len(self.raw),
             "now_playing": self.now,
             "audio": {k: round(float(self.snap.get(k, 0) or 0), 3) for k in ("agc", "kick_lock", "energy")}
                      | {"mood": self.snap.get("mood")} if getattr(self, "snap", None) else {}, "genre_vibe": self.settings.get("genre_vibe", False),
@@ -532,6 +533,8 @@ def control(show: Show, parts: list, value=None):
     if head in ("palette", "effect", "color", "identify", "scene", "movement"):
         return e.command(head, None if str(arg).lower() in ("auto", "none", "") else arg) if head in ("palette", "effect", "movement") \
             else e.command(head, arg)
+    if head == "harmony":
+        return e.command("harmony", None if str(arg).lower() in ("auto", "none", "") else str(arg).lower())
     if head in ("pool", "palette_pool"):
         return e.command("palette_pool", None if str(arg).lower() in ("auto", "all", "none", "") else str(arg).lower())
     if head == "gain":

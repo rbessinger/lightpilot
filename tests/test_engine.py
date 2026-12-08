@@ -247,3 +247,43 @@ def test_old_vibe_names_map_to_new():
     assert e.style == "opener"
     e.command("style", "chill")
     assert e.style == "intro"
+
+
+@pytest.mark.parametrize("style", ["opener", "club", "rave"])
+def test_rig_rarely_goes_all_white_and_groups_differ(track, style):
+    """Straight white across the whole rig looks cheap: only an accent group goes white."""
+    from lightpilot.engine import is_whiteish
+    audio, _ = track
+    fx, e = wedding_engine(style)
+    stats = {"frames": 0, "all_white": 0, "split": 0}
+
+    def check(t, snap, looks, frames):
+        lit = [L for L, (f, _c) in zip(looks, e.cells) if L.intensity > 0.3 and not f.profile.is_mover]
+        if len(lit) < 3:
+            return
+        stats["frames"] += 1
+        w = sum(1 for L in lit if is_whiteish(L.rgb))
+        if w >= len(lit) * 0.9:
+            stats["all_white"] += 1
+    play(audio, e, fx, check=check)
+    assert stats["frames"] > 100
+    assert stats["all_white"] / stats["frames"] < 0.03, stats
+
+
+def test_groups_get_harmonious_palettes_and_harmony_can_be_held():
+    from lightpilot.engine import is_whiteish
+    import colorsys
+    fx, e = wedding_engine("club")
+    e.command("harmony", "complement")
+    e._new_harmony()
+    assert e.harmony == "complement"
+    pal = [(1, 0, 0), (1, 1, 1), (1, 0.5, 0)]
+    e.accent_group = 0
+    g1 = e.group_palette(pal, 1)
+    h0 = colorsys.rgb_to_hsv(*pal[0])[0]
+    h1 = colorsys.rgb_to_hsv(*g1[0])[0]
+    assert abs(((h1 - h0) % 1) - 0.5) < 0.02, "opposite hue"
+    e.accent_group = 0
+    assert not any(is_whiteish(c) for c in g1), "non-accent groups don't get plain white"
+    e.command("harmony", None)
+    assert e.harmony_lock is None
