@@ -2,6 +2,16 @@
 
 Thanks for helping. LightPilot is a beta, and the most valuable thing right now is **real-world testing**: real rigs, real DMX interfaces, real gigs. Bug reports and fixture requests are as welcome as code.
 
+## Contributions and licensing
+
+By opening a pull request or otherwise submitting code, docs, fixture profiles or other material to this repository, you agree that:
+
+- it's your own work (or you have the right to submit it);
+- you grant Ross Bessinger a perpetual, worldwide, royalty-free, irrevocable license to use, modify, sublicense and distribute it under the MIT License **or any other license, including commercial licenses**;
+- you keep the copyright in your contribution.
+
+This lets the project change its license for future versions or offer a paid edition without having to track down every contributor. Pull requests confirm this with a checkbox. The LightPilot name and logo are covered separately in [TRADEMARK.md](TRADEMARK.md).
+
 ## Reporting
 
 Use the [issue forms](https://github.com/rbessinger/lightpilot/issues/new/choose). For bugs, include your version, computer, DMX interface and the end of `logs/lightpilot.log`.
