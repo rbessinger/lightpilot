@@ -2,6 +2,8 @@
 
 ## 0.8 (public beta)
 
+- **Strobe patterns:** Chase (one light at a time, left to right), Alternate (left half, right half) and Random, besides All. Pick one on the chips under the performance buttons or in Button settings, or hold a pattern button on Stream Deck, MIDI or Companion. Shown in the 3D preview and on the controller.
+- **Sicko Mode strobes on its own:** short strobe fills at the end of each 4-bar and 8-bar line, and a different strobe pattern on each drop. The strobe limit still applies.
 - **Opens like a normal app:** on a Mac, LightPilot.app is now a real app in /Applications with a Dock icon while it runs (click for the start page, Cmd+Q to stop). This fixes "The application LightPilot is not open anymore" when opening it a second time. Existing installs rebuild the app by themselves on the next start. Windows gets a notification-area icon (Open, Stop). Linux gets `extras/install-linux.sh`, which adds LightPilot to the app menu.
 - **Looks paced like a lighting designer:** colors no longer step every bar. A look holds for a phrase (32 beats for Intro and Opener, 16 for Club and Rave, 8 for Sicko, double in quiet parts), then one layer changes on the next phrase line: the pattern, the movement or the beam, and less often the colors. Everything changes at once only on a drop or a new song. Breakdowns and the groove after a drop keep the colors. Prisms and gobo shake are saved for drops, and the prism joins from the second drop of a set. Adjustable in Settings (by vibe, or 8 to 64 beats).
 - **Cues and positions are fully editable** from the controller: rename, button color, fade time, reorder, copy, delete, and **Change** (load into the programmer to adjust and re-record).

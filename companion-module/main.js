@@ -224,6 +224,37 @@ class LightPilotInstance extends InstanceBase {
 				],
 				callback: async (a) => this.call(`${a.options.what}/${a.options.how}`),
 			},
+			strobe_pattern: {
+				name: 'Strobe pattern',
+				description: 'Hold a strobe pattern (Press on button down, Release on button up), or set the pattern the Strobe button uses.',
+				options: [
+					{
+						type: 'dropdown',
+						id: 'pattern',
+						label: 'Pattern',
+						default: 'chase',
+						choices: [
+							{ id: 'all', label: 'All together' },
+							{ id: 'chase', label: 'Chase (left to right)' },
+							{ id: 'alternate', label: 'Alternate (left / right)' },
+							{ id: 'random', label: 'Random' },
+						],
+					},
+					{
+						type: 'dropdown',
+						id: 'how',
+						label: 'Action',
+						default: 'press',
+						choices: [
+							{ id: 'press', label: 'Press (strobe on in this pattern)' },
+							{ id: 'release', label: 'Release (strobe off)' },
+							{ id: 'set', label: 'Set as the Strobe button pattern' },
+						],
+					},
+				],
+				callback: async (a) =>
+					this.call(a.options.how === 'set' ? `strobe/${a.options.pattern}` : `strobe/${a.options.pattern}/${a.options.how}`),
+			},
 			vibe: {
 				name: 'Vibe',
 				options: [{ type: 'dropdown', id: 'vibe', label: 'Vibe', choices: VIBES, default: 'club' }],
@@ -430,6 +461,10 @@ class LightPilotInstance extends InstanceBase {
 		for (const [what, label, color] of [['blinder', 'BLINDER', AMBER], ['strobe', 'STROBE', AMBER], ['blackout', 'BLACKOUT', RED]]) {
 			btn(what, 'Performance', label, label, [{ actionId: 'perf', options: { what, how: 'press' } }],
 				[{ actionId: 'perf', options: { what, how: 'release' } }], [fb(what, color)])
+		}
+		for (const [p, label] of [['chase', 'STROBE\nCHASE'], ['alternate', 'STROBE\nALT'], ['random', 'STROBE\nRANDOM']]) {
+			btn('strobe_' + p, 'Performance', 'Strobe ' + p, label, [{ actionId: 'strobe_pattern', options: { pattern: p, how: 'press' } }],
+				[{ actionId: 'strobe_pattern', options: { pattern: p, how: 'release' } }], [fb('strobe', AMBER)])
 		}
 		for (const v of VIBES) {
 			btn('vibe_' + v.id, 'Vibe', v.label, v.label.toUpperCase(), [{ actionId: 'vibe', options: { vibe: v.id } }], [],

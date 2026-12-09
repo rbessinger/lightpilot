@@ -1,6 +1,6 @@
 {
   "name": "lightpilot",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Bitfocus Companion module for LightPilot, music-driven DMX lighting",
   "main": "main.js",
   "type": "commonjs",

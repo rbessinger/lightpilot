@@ -68,7 +68,8 @@ def test_every_style_keeps_values_valid_and_respects_strobe_budget(track, style)
     if style == "intro":
         assert seen["strobe"] == 0, "intro must never strobe"
     else:
-        assert seen["strobe"] > 0
+        # strobing on the fixture's own strobe channel, or Sicko's patterned strobe (pulsed in DMX)
+        assert seen["strobe"] + getattr(e, "auto_strobe_frames", 0) > 0
 
 
 def test_autopilot_never_fires_sparks_or_fog_unasked(track):

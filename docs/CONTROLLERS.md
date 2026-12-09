@@ -140,6 +140,8 @@ Names with spaces go in URLs as `%20`, for example `cue/First%20dance`.
 | Moving-head position | `position/Couple%20center`, `position/release` | |
 | Blinder, strobe, blackout (button behavior) | `blinder/press` + `blinder/release` | Also `strobe/…` and `blackout/…`. Follows Flash/Toggle/Bump. |
 | Blinder, strobe, blackout (forced) | `blinder/on`, `blinder/off`, `blinder/toggle` | Also strobe and blackout. |
+| Strobe pattern (hold) | `strobe/chase/press` + `strobe/chase/release` | Also `alternate`, `random` and `all`. Strobes in that pattern while held. |
+| Strobe pattern (set) | `strobe/chase` | Sets the pattern the STROBE button uses. |
 | Autopilot | `autopilot/on`, `autopilot/off`, `autopilot/toggle` | Off = manual color. |
 | New look now | `next` | New palette, effects and movement. |
 | Vibe | `vibe/intro`, `vibe/opener`, `vibe/club`, `vibe/rave`, `vibe/sicko`, `vibe/auto` | `style/…` works too. Picking one by hand turns auto off. |

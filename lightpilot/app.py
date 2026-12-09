@@ -29,7 +29,7 @@ from . import settings as settings_mod
 from . import serato
 from . import builder
 from .midi import Midi
-from .engine import Engine, PALETTES, STYLES, STYLE_LABELS, STYLE_ALIASES, norm_style, PERF_DEFAULTS, SFX_DEFAULTS
+from .engine import Engine, PALETTES, STYLES, STYLE_LABELS, STYLE_ALIASES, norm_style, PERF_DEFAULTS, SFX_DEFAULTS, STROBE_PATTERNS
 import copy
 import re
 from .fixtures import load_patch, fixtures_from_dict, scan_library
@@ -700,6 +700,17 @@ def control(show: Show, parts: list, value=None):
             v = float(rest[1] if len(rest) > 1 else value)
             return e.command("sparks_height", v / 100 if v > 1 else v)
         raise ValueError("sparks: use arm, disarm, fire/<seconds>, hold/on|off, height/<0-100>")
+    if head == "strobe" and str(arg).lower() in STROBE_PATTERNS:
+        # strobe/<pattern>/press|release: hold a pattern button; strobe/<pattern> alone picks
+        # the pattern the STROBE button uses
+        pat, sub = str(arg).lower(), (str(rest[1]).lower() if len(rest) > 1 else "")
+        if sub in ("press", "on"):
+            e.strobe_override = pat
+            return e.command("strobe", True)
+        if sub in ("release", "off"):
+            e.strobe_override = None
+            return e.command("strobe", False)
+        return e.set_perf({"strobe": {"pattern": pat}})
     if head in ("blackout", "blinder", "strobe") and str(arg).lower() in ("press", "release"):
         return e.command("perf_" + str(arg).lower(), head)          # honours the button's Flash/Toggle/Bump setting
     if head in ("press", "release"):

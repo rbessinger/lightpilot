@@ -710,6 +710,17 @@ function paint() {
     if (fv.strobe && !blackout) {
       // strobe: hard, short, white-hot flashes at the real rate (simulated here so it doesn't depend on polling speed)
       on = fv.strobe.div ? (beatNow() * fv.strobe.div) % 1 < 0.3 : (now * fv.strobe.hz) % 1 < 0.3;
+      if (fv.strobe.pattern && fv.strobe.pattern !== 'all') {
+        // chase / alternate / random: same rule as the engine, per light, stepped on the beat
+        const x = beatNow() * fv.strobe.steps, n = fv.strobe.n, k = (fv.strobe.order || [])[ci] ?? -1, st = Math.floor(x);
+        let lit = false;
+        if (n > 0 && k >= 0) {
+          if (fv.strobe.pattern === 'chase') lit = k === st % n;
+          else if (fv.strobe.pattern === 'alternate') lit = (k < Math.floor((n + 1) / 2)) === (st % 2 === 0);
+          else lit = n <= 2 ? k === st % n : (((((Math.imul(st, 73856093) ^ Math.imul(k, 19349663)) >>> 0) >>> 8) % 3 === 0) || k === st % n);
+        }
+        on = lit && (x % 1) < 0.5;
+      }
       coneK = 2.4; spotK = 1.3; haloOp = on ? .35 : 0;
     } else if (fv.blinder && !blackout) {
       // blinder: a steady, wide wall of light aimed at the crowd: big soft glow, no flicker

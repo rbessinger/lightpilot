@@ -137,6 +137,9 @@ const BASE = [
   ['Show', [['go', 'GO', '▶', 'go'], ['back', 'Back', '◀', 'back'], ['release', 'Back to party', '⟲', 'release'], ['next', 'Next look', '✦', 'next'],
             ['autopilot', 'Autopilot on/off', 'A', 'autopilot/toggle'], ['stop', 'Stop all effects', '■', 'stop']]],
   ['Performance', [['blinder', 'Blinder', '☀', null, ['blinder/press', 'blinder/release']], ['strobe', 'Strobe', '⚡', null, ['strobe/press', 'strobe/release']],
+                   ['strobe_chase', 'Strobe chase', '⇉', null, ['strobe/chase/press', 'strobe/chase/release']],
+                   ['strobe_alternate', 'Strobe alternate', '⇄', null, ['strobe/alternate/press', 'strobe/alternate/release']],
+                   ['strobe_random', 'Strobe random', '✳', null, ['strobe/random/press', 'strobe/random/release']],
                    ['blackout', 'Blackout', '●', null, ['blackout/press', 'blackout/release']]]],
   ['Vibe', [['vibe_auto', 'Auto vibe', '∿', 'vibe/auto'], ['vibe_intro', 'Intro', '1', 'vibe/intro'], ['vibe_opener', 'Opener', '2', 'vibe/opener'],
             ['vibe_club', 'Club', '3', 'vibe/club'], ['vibe_rave', 'Rave', '4', 'vibe/rave'], ['vibe_sicko', 'Sicko Mode', '5', 'vibe/sicko']]],
@@ -197,7 +200,7 @@ const STARTERS = {
   mk2: ['go', 'back', 'release', 'next', 'stop', 'blinder', 'strobe', 'blackout', 'fog_burst', 'co2_burst', 'vibe_opener', 'vibe_club', 'vibe_rave', 'vibe_sicko', 'vibe_auto'],
   neo: ['go', 'back', 'blinder', 'strobe', 'release', 'next', 'blackout', 'fog_burst'],
   plus: ['go', 'back', 'blinder', 'strobe', 'release', 'next', 'blackout', 'fog_burst'],
-  xl: ['go', 'back', 'release', 'next', 'autopilot', 'stop', 'master_full', 'master_half', 'blinder', 'strobe', 'blackout', 'fog', 'fog_burst', 'auto_fog', 'haze_40', 'haze_0',
+  xl: ['go', 'back', 'release', 'next', 'autopilot', 'stop', 'master_full', 'master_half', 'blinder', 'strobe', 'strobe_chase', 'strobe_alternate', 'strobe_random', 'blackout', 'fog', 'fog_burst', 'auto_fog', 'haze_40', 'haze_0',
        'vibe_auto', 'vibe_intro', 'vibe_opener', 'vibe_club', 'vibe_rave', 'vibe_sicko', 'co2_burst', 'co2_auto', 'bubbles', 'sparks_arm', 'sparks_fire', 'pos_release'],
   pedal: ['back', 'go', 'blinder'],
 };

@@ -124,7 +124,13 @@ From top to bottom on a phone:
 - **Flash** (on while held), **Toggle** (tap on, tap off) or **Bump** (on for 1, 2, 4, 8 or 16 beats, then off by itself);
 - **Guard:** hold half a second to fire, so a stray tap can't black out a toast;
 - **Blinder:** level and color (white, warm, the current look, the manual color, or any color);
-- **Strobe:** rate (free speed, or locked to the beat at 1/4 to 1/32) and color;
+- **Strobe:** pattern, rate (free speed, or locked to the beat at 1/4 to 1/32) and color. The patterns, also on the chips right under the buttons so you can switch mid-song:
+  - **All:** every light together, the classic strobe;
+  - **Chase:** one light at a time, sweeping left to right across the rig (by stage position);
+  - **Alternate:** the left half, then the right half;
+  - **Random:** about a third of the lights at a time, scattered.
+
+  Patterns step on the beat at the chosen rate (Free steps in 1/16s). Each light's strobe rule and each group's setting still apply. Stream Deck, MIDI and Companion also get a hold button for each pattern;
 - **Blackout:** fade time;
 - **What each group does** while blinder or strobe is on: **Blind/Strobe** (joins in), **Dark** (goes out) or **Keep** (keeps its current look). For example, strobe the truss while the floor goes dark, or blind the audience with the front wash while the movers keep moving.
 
@@ -151,7 +157,7 @@ From top to bottom on a phone:
 | Opener | Warm-up sets and weddings. One flash on a drop, a short strobe at most, no prism, never fully tight beams. |
 | Club | The main room. Two beats of strobe on drops, strobe in builds. |
 | Rave | Faster, more strobe, more movement. |
-| Sicko Mode | Everything up: fastest effects, longest drop strobes, gobo shake. |
+| Sicko Mode | Everything up: fastest effects, longest drop strobes, gobo shake. It also strobes on its own: a quick strobe fill on the last beat of every 4-bar line and the last two beats of every 8-bar line, cycling through Random, Chase, Alternate and All, and each drop's strobe uses a different pattern. The strobe limit in Settings still applies (Gentle slows the fills, Off removes them). |
 
 Tapping a vibe turns auto off. Tap **auto** to hand it back.
 

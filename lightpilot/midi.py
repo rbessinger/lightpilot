@@ -14,6 +14,8 @@ ACTIONS = [
     ("go", "GO (next cue)", "button"), ("back", "Back (previous cue)", "button"),
     ("release", "Back to party (release cue)", "button"), ("next", "Next look", "button"),
     ("blinder", "Blinder", "button"), ("strobe", "Strobe", "button"), ("blackout", "Blackout", "button"),
+    ("strobe_chase", "Strobe: chase (hold)", "button"), ("strobe_alternate", "Strobe: alternate (hold)", "button"),
+    ("strobe_random", "Strobe: random (hold)", "button"),
     ("fog", "Fog (hold)", "button"), ("fog_burst", "Fog 3 s", "button"), ("bubbles", "Bubbles on/off", "button"),
     ("autopilot", "Autopilot on/off", "button"), ("stop", "Stop all effects", "button"),
     ("master", "Master brightness", "fader"), ("haze", "Haze level", "fader"),
@@ -140,6 +142,8 @@ class Midi:
         pressed = val > 0 if kind == "note" else val >= 64
         if action in ("blinder", "strobe", "blackout"):
             return control(self.show, [action, "press" if pressed else "release"])
+        if action.startswith("strobe_"):
+            return control(self.show, ["strobe", action[7:], "press" if pressed else "release"])
         if action == "fog":
             return e.command("fog", pressed)
         if action == "co2":

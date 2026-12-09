@@ -31,8 +31,33 @@ PALETTES = {pid: p["colors"] for pid, p in lib.PALETTES.items()}
 PERF_DEFAULTS = {
     "blackout": {"mode": "toggle", "beats": 4, "guard": False, "fade": 0.0},
     "blinder": {"mode": "flash", "beats": 4, "guard": False, "level": 1.0, "color": "white"},
-    "strobe": {"mode": "flash", "beats": 4, "guard": False, "rate": "free", "speed": 0.85, "color": "white"},
+    "strobe": {"mode": "flash", "beats": 4, "guard": False, "rate": "free", "speed": 0.85, "color": "white",
+               "pattern": "all"},
 }
+# all = every light together; chase = one light at a time, left to right; alternate = left half,
+# then right half; random = about a third of the lights at a time, scattered
+STROBE_PATTERNS = ("all", "chase", "alternate", "random")
+STROBE_PATTERN_LABELS = {"all": "All", "chase": "Chase", "alternate": "Alternate", "random": "Random"}
+
+
+def strobe_active(pattern, step, k, n):
+    """Is the k-th light (left to right, of n) lit on this step of a strobe pattern? The 3D
+    preview and the controller use the same rule, so they show exactly what the rig does."""
+    if n <= 0 or k < 0:
+        return False
+    if pattern == "chase":
+        return k == step % n
+    if pattern == "alternate":
+        return (k < (n + 1) // 2) == (step % 2 == 0)
+    if pattern == "random":
+        if n <= 2:
+            return k == step % n
+        h = (((step * 73856093) ^ (k * 19349663)) & 0xFFFFFFFF) >> 8
+        if h % 3 == 0:
+            return True
+        # never a step with nothing lit: the light the chase would use is always on
+        return k == step % n
+    return True
 PERF_MODES = ("flash", "toggle", "bump")
 # what each fixture group does while BLINDER / STROBE is on: join in, go dark, or keep its current look
 GROUP_FX_MODES = ("on", "dark", "keep")
@@ -67,7 +92,7 @@ STYLES = {
     "opener":  dict(drop_strobe=0.5, build_strobe=False, speed=0.75, bright=0.9, flash=True),
     "club":    dict(drop_strobe=2, build_strobe=True, speed=1.0, bright=1.0, flash=True),
     "rave":    dict(drop_strobe=4, build_strobe=True, speed=1.5, bright=1.0, flash=True),
-    "sicko":   dict(drop_strobe=8, build_strobe=True, speed=2.0, bright=1.0, flash=True),
+    "sicko":   dict(drop_strobe=8, build_strobe=True, speed=2.0, bright=1.0, flash=True, strobe_fills=True),
 }
 STYLE_LABELS = {"intro": "Intro", "opener": "Opener", "club": "Club", "rave": "Rave", "sicko": "Sicko Mode"}
 # older shows and settings used these names
@@ -188,6 +213,7 @@ class Engine:
         self.blocked_sfx = set()     # machines this venue doesn't allow (fog, haze, sparks, bubbles)
         self.bump_until = {}         # perf button -> monotonic time its bump ends
         self.fx_view = {"blinder": False, "strobe": None}
+        self.strobe_override = None    # a pattern held from a pattern button (Stream Deck, MIDI), else None
         self.manual_groups = {}       # per-group manual colours
         self.bo_level = 0.0          # 0 = lights up, 1 = fully blacked out (fades with perf.blackout.fade)
         self._bo_t = time.monotonic()
@@ -445,6 +471,32 @@ class Engine:
         self.drop_eta = None
         return False
 
+    def _pattern_strobe(self, looks, pattern, beat, steps):
+        """Autopilot's own strobe hits (Sicko Mode): the accent colour flashing in a pattern.
+        Respects the strobe limit and each fixture's strobe rule."""
+        if self.limits["strobe"] == "off":
+            return
+        if self.limits["strobe"] == "gentle":
+            steps = min(steps, 2)
+        rules = [(getattr(f, "fx_rules", None) or {}).get("strobe", "join") for f, _c in self.cells]
+        who = [i for i, r in enumerate(rules) if r in ("join", "strobe")]
+        who.sort(key=lambda i: (self.cells[i][0].x, self.cells[i][1], i))
+        order = {i: k for k, i in enumerate(who)}
+        step, frac = int(beat * steps), (beat * steps) % 1.0
+        self.auto_strobe_frames = getattr(self, "auto_strobe_frames", 0) + 1
+        for i, L in enumerate(looks):
+            if i not in order:
+                if rules[i] == "dark":
+                    L.intensity = 0.0
+                continue
+            if pattern == "all":
+                lit = frac < 0.5
+            else:
+                lit = strobe_active(pattern, step, order[i], len(who)) and frac < 0.5
+            L.intensity, L.strobe = (1.0 if lit else 0.0), 0.0
+            if lit:
+                L.rgb = tuple(c + (1 - c) * 0.6 for c in L.rgb)     # towards white, keeping a hint of colour
+
     def pre_drop_level(self, beat):
         """Intensity multiplier for the last half beat before a predicted drop."""
         if self.pre_drop == "none" or not self.drop_plan or self.drop_plan["fired"]:
@@ -626,10 +678,23 @@ class Engine:
                 for i, L in enumerate(looks):
                     gp = self.group_palette(pal, self._group_of(i))
                     L.rgb, L.intensity, L.strobe = ((1, 1, 1) if i in acc else saturate(gp[i % len(gp)], 1.4)), 1.0, 0.85
+                if st.get("strobe_fills"):
+                    # Sicko: each drop gets a different strobe pattern, stepped on 1/16s
+                    pat = ("chase", "random", "all", "alternate")[(self.drop_count - 1) % 4]
+                    if pat != "all":
+                        self._pattern_strobe(looks, pat, beat, 4)
             else:
                 self._groove(looks, pal, beat, phase, a, sp, hard=True)
         else:  # groove
             self._groove(looks, pal, beat, phase, a, sp)
+            if st.get("strobe_fills"):
+                # Sicko: a strobe fill on the last beat of every 4-bar line, and the last two beats
+                # of every 8-bar line, cycling through the patterns
+                pos = (beat - self.section_beat) % 32
+                line = int((beat - self.section_beat) // 16)
+                if pos >= 30 or 15 <= pos < 16:
+                    pat = ("random", "chase", "alternate", "all")[line % 4]
+                    self._pattern_strobe(looks, pat, beat, 4)
 
         # autopilot movement for moving heads (gentle, beat-locked figure-eight)
         rng_ = self.ov["mover_range"]
@@ -764,18 +829,36 @@ class Engine:
             col = self._fx_rgb(ps["color"])
             gm = ps.get("groups") or {}
             modes = [cell_mode("strobe", i, gm) for i in range(len(looks))]
-            for L, mode in zip(looks, modes):
+            pattern = self.strobe_override or ps.get("pattern", "all")
+            order, steps = [-1] * len(looks), None
+            if pattern != "all":
+                # patterns are stepped on the beat: the rate picks the step (Free = 1/16)
+                steps = div or 4
+                if self.limits["strobe"] == "gentle":
+                    steps = min(steps, 2)
+                who = [i for i, m in enumerate(modes) if m not in ("dark", "keep", "solid")]
+                who.sort(key=lambda i: (self.cells[i][0].x, self.cells[i][1], i))
+                for k, i in enumerate(who):
+                    order[i] = k
+                step, frac = int(beat * steps), (beat * steps) % 1.0
+            for i, (L, mode) in enumerate(zip(looks, modes)):
                 if mode == "dark":
                     L.intensity, L.strobe = 0.0, 0.0
                 elif mode == "keep":
                     continue
                 elif mode == "solid":          # steady full light while everything else strobes
                     L.rgb, L.intensity, L.strobe = (col or L.rgb), 1.0, 0.0
+                elif pattern != "all":
+                    if col is not None:
+                        L.rgb = col
+                    lit = strobe_active(pattern, step, order[i], len(who)) and frac < 0.5
+                    L.intensity, L.strobe = (1.0 if lit else 0.0), 0.0
                 else:
                     strobe_cell(L, col)
             # for the previs: what the strobe looks like when it flashes, and how fast
             self.fx_view["strobe"] = {"hz": round(4 + 10 * ps["speed"], 2) if div is None else None, "div": div,
-                                      "mask": modes,
+                                      "pattern": pattern, "steps": steps, "order": order,
+                                      "n": sum(1 for k in order if k >= 0), "mask": modes,
                                       "colors": ["#%02x%02x%02x" % tuple(int(max(0, min(1, c)) * 255) for c in L.rgb)
                                                  for L in looks]}
         # the half beat before a predicted drop: a short blackout (or a white lift), then the slam
@@ -836,6 +919,8 @@ class Engine:
             if name in ("blinder", "strobe") and isinstance(cfg.get("groups"), dict):
                 cur["groups"] = {str(g)[:40]: m for g, m in cfg["groups"].items() if m in GROUP_FX_MODES and m != "on"}
             if name == "strobe":
+                if cfg.get("pattern") in STROBE_PATTERNS:
+                    cur["pattern"] = cfg["pattern"]
                 if cfg.get("rate") in ("free", *STROBE_RATES):
                     cur["rate"] = cfg["rate"]
                 if "speed" in cfg:

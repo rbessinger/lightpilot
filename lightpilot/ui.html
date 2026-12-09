@@ -194,6 +194,7 @@
   <button class="hold perf" data-perf="strobe">STROBE<small></small></button>
   <button class="hold perf" data-perf="blackout">BLACKOUT<small></small></button>
 </div>
+<div class="chips" id="spat" style="margin-top:8px" title="What the STROBE button does: every light together, a chase left to right, left and right halves, or a random scatter"></div>
 <div id="perfSet" class="panel hidden">
   <p class="note">Works like a console: <b>Flash</b> is on while you hold it, <b>Toggle</b> latches on and off with each tap, <b>Bump</b> fires for a set number of beats and drops out on its own. <b>Guard</b> makes you hold the button for half a second so a stray tap can't fire it. These settings also apply to Stream Deck and OSC presses.</p>
   <div id="perfRows"></div>
@@ -394,6 +395,7 @@ function renderPerfSet() {
       <input type="range" min="5" max="100" value="${Math.round(P.blinder.level * 100)}" onchange="setPerf({blinder:{level:this.value/100}})">
       ${colorRow('blinder')}${groupRow('blinder')}</div>
      <div class="pset"><h3>Strobe</h3>${common('strobe')}
+      <label>Pattern</label>${seg('strobe', 'pattern', [['all','All'],['chase','Chase'],['alternate','Alternate'],['random','Random']], 's4')}
       <label>Rate</label>${seg('strobe', 'rate', [['free','Free'],['1/4','1/4'],['1/8','1/8'],['1/16','1/16'],['1/32','1/32']], 's4')}
       ${P.strobe.rate === 'free' ? `<label>Speed <span>${Math.round(P.strobe.speed * 100)}%</span></label>
       <input type="range" min="0" max="100" value="${Math.round(P.strobe.speed * 100)}" onchange="setPerf({strobe:{speed:this.value/100}})">` : '<label>Locked to the beat</label>'}
@@ -561,12 +563,32 @@ function paintLamp(i, c, glow) {
   const el = $('l' + i); if (!el) return;
   el.style.background = c; el.style.boxShadow = c === '#000000' ? '0 0 0 1px #222 inset' : `0 0 ${glow}px ${c}`;
 }
+function strobeLit(p, step, k, n) {     // same rule as strobe_active() in engine.py
+  if (n <= 0 || k < 0) return false;
+  if (p === 'chase') return k === step % n;
+  if (p === 'alternate') return (k < Math.floor((n + 1) / 2)) === (step % 2 === 0);
+  if (p === 'random') {
+    if (n <= 2) return k === step % n;
+    const h = ((Math.imul(step, 73856093) ^ Math.imul(k, 19349663)) >>> 0) >>> 8;
+    return h % 3 === 0 || k === step % n;
+  }
+  return true;
+}
+function strobeOn(st, i, beat, on) {
+  if (!st.pattern || st.pattern === 'all') return on;
+  const x = beat * st.steps;
+  return strobeLit(st.pattern, Math.floor(x), st.order[i], st.n) && (x % 1) < 0.5;
+}
 (function flicker() {   // strobe preview runs at the real rate, independent of polling
   const fv = S && S.fx_view;
   if (fv && fv.strobe && !S.ov.blackout) {
     const t = performance.now(), beat = S.beat + (t - S._at) / 60000 * (S.bpm || 120);
     const on = fv.strobe.div ? (beat * fv.strobe.div) % 1 < 0.3 : (t / 1000 * fv.strobe.hz) % 1 < 0.3;
-    fv.strobe.colors.forEach((c, i) => paintLamp(i, on ? c : '#000000', 30));
+    fv.strobe.colors.forEach((c, i) => {
+      const m = (fv.strobe.mask || [])[i];
+      if (m === 'dark' || m === 'keep' || m === 'solid') { paintLamp(i, S.cells[i], 22); return; }
+      paintLamp(i, strobeOn(fv.strobe, i, beat, on) ? c : '#000000', 30);
+    });
   }
   requestAnimationFrame(flicker);
 })();
@@ -589,6 +611,14 @@ async function poll() {
     $('beat').textContent = (Math.floor(S.beat) % 4) + 1;
     $('lvl').style.width = Math.round(S.level * 100) + '%';
     $('out').textContent = S.output; $('out').className = 'pill' + (S.output === 'DMX disconnected' ? ' bad' : S.output !== 'simulator' ? ' live' : '');
+    const sp = (S.perf.strobe && S.perf.strobe.pattern) || 'all';
+    if ($('spat').dataset.v !== sp) {
+      $('spat').dataset.v = sp;
+      $('spat').innerHTML = '<span style="font-size:12px;color:var(--dim);align-self:center;margin-right:4px">Strobe</span>' +
+        [['all', 'All'], ['chase', 'Chase'], ['alternate', 'Alternate'], ['random', 'Random']].map(([v, t]) =>
+          `<button class="chip ${v === sp ? 'on' : ''}" data-sp="${v}">${t}</button>`).join('');
+      $('spat').querySelectorAll('[data-sp]').forEach(b => b.onclick = () => setPerf({ strobe: { pattern: b.dataset.sp } }));
+    }
     document.querySelectorAll('[data-perf]').forEach(b => { const n = b.dataset.perf;
       b.classList.toggle('on', !!S.ov[n]); b.querySelector('small').textContent = perfLabel(n, S.perf[n]); });
     $('ap').classList.toggle('on', S.ov.autopilot);
