@@ -4,7 +4,6 @@
 set -e
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/LightPilot"
-APP="$HOME/Applications/LightPilot.app"
 say() { printf "\n\033[1m%s\033[0m\n" "$1"; }
 
 say "Installing LightPilot into $DEST"
@@ -49,43 +48,12 @@ chmod +x "$DEST"/*.command "$DEST"/extras/*.command 2>/dev/null || true
 
 if [ "$(uname)" = "Darwin" ]; then
   say "Adding LightPilot to your Applications folder"
-  rm -rf "$APP"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  cat > "$APP/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleName</key><string>LightPilot</string>
-  <key>CFBundleDisplayName</key><string>LightPilot</string>
-  <key>CFBundleIdentifier</key><string>org.lightpilot.app</string>
-  <key>CFBundleExecutable</key><string>LightPilot</string>
-  <key>CFBundleIconFile</key><string>LightPilot</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$(.venv/bin/python -c 'import lightpilot; print(lightpilot.__version__)')</string>
-  <key>LSUIElement</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>LightPilot listens to the music to run the lights.</string>
-</dict></plist>
-PLIST
-  cat > "$APP/Contents/MacOS/LightPilot" <<SCRIPT
-#!/bin/bash
-# Runs LightPilot in the background (no Terminal window). Opening it again just shows the start page.
-if /usr/bin/curl -s -m 1 http://127.0.0.1:8080/api/status >/dev/null 2>&1; then
-  /usr/bin/open "http://127.0.0.1:8080/start"; exit 0
-fi
-cd "$DEST" || exit 1
-mkdir -p logs
-LOG="$DEST/logs/lightpilot.log"
-[ -f "\$LOG" ] && [ "\$(/usr/bin/stat -f%z "\$LOG")" -gt 5000000 ] && mv "\$LOG" "\$LOG.1"
-export PATH="/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:/usr/bin:/bin"
-exec "$DEST/.venv/bin/python" -m lightpilot --open >> "\$LOG" 2>&1
-SCRIPT
-  chmod +x "$APP/Contents/MacOS/LightPilot"
-  [ -f "$DEST/extras/LightPilot.icns" ] && cp "$DEST/extras/LightPilot.icns" "$APP/Contents/Resources/"
-  touch "$APP"
+  APP="$(bash "$DEST/extras/make-mac-app.sh")"
   echo "LightPilot is in your Applications folder (open it from Launchpad or Spotlight)."
 fi
 
 say "Done! Starting LightPilot..."
-open "$APP"
+[ -n "$APP" ] && open "$APP"
 echo "LightPilot is running in the background. Its start page opens in your browser."
-echo "From now on just open LightPilot from your Applications folder; it updates itself."
+echo "From now on open LightPilot from your Applications folder like any app. It sits in the Dock"
+echo "while it runs: click the icon for the start page, Cmd+Q to stop. It updates itself."

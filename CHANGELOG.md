@@ -2,6 +2,7 @@
 
 ## 0.8 (public beta)
 
+- **Opens like a normal app:** on a Mac, LightPilot.app is now a real app in /Applications with a Dock icon while it runs (click for the start page, Cmd+Q to stop). This fixes "The application LightPilot is not open anymore" when opening it a second time. Existing installs rebuild the app by themselves on the next start. Windows gets a notification-area icon (Open, Stop). Linux gets `extras/install-linux.sh`, which adds LightPilot to the app menu.
 - **Looks paced like a lighting designer:** colors no longer step every bar. A look holds for a phrase (32 beats for Intro and Opener, 16 for Club and Rave, 8 for Sicko, double in quiet parts), then one layer changes on the next phrase line: the pattern, the movement or the beam, and less often the colors. Everything changes at once only on a drop or a new song. Breakdowns and the groove after a drop keep the colors. Prisms and gobo shake are saved for drops, and the prism joins from the second drop of a set. Adjustable in Settings (by vibe, or 8 to 64 beats).
 - **Cues and positions are fully editable** from the controller: rename, button color, fade time, reorder, copy, delete, and **Change** (load into the programmer to adjust and re-record).
 - **Folding panels** on the controller, remembered per device, with **Fold panels** for show time. Empty Cues and Positions panels fold away with a how-to. Rig + Controller can hide either side or widen the controller.

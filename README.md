@@ -48,7 +48,7 @@ LightPilot listens to the music. It finds the beat and the song sections: intro,
 git clone https://github.com/rbessinger/lightpilot.git ~/LightPilot && bash ~/LightPilot/"Install LightPilot.command"
 ```
 
-LightPilot appears in your Applications folder. Open it and a start page with a QR code appears. Scan the code with your phone.
+LightPilot appears in your Applications folder as a normal Mac app. Open it and a start page with a QR code appears; scan the code with your phone. While it runs it sits in the Dock: click the icon to bring the start page back, and Cmd+Q (or Quit from the Dock) blacks the lights out and stops it.
 
 **Windows:** install [Git for Windows](https://git-scm.com/download/win) (or let the installer do it), then in PowerShell:
 
@@ -56,15 +56,15 @@ LightPilot appears in your Applications folder. Open it and a start page with a 
 git clone https://github.com/rbessinger/lightpilot.git $HOME\LightPilot; & "$HOME\LightPilot\Install LightPilot (Windows).bat"
 ```
 
-You can also download the ZIP from the green **Code** button and double-click **Install LightPilot (Windows).bat**. Without Git, automatic updates are off. LightPilot shows up in the Start menu and on the desktop. When Windows asks whether Python may use the network, allow **Private networks** so phones can connect.
+You can also download the ZIP from the green **Code** button and double-click **Install LightPilot (Windows).bat**. Without Git, automatic updates are off. LightPilot shows up in the Start menu and on the desktop. While it runs, its icon sits in the notification area by the clock (it may be under the ^ arrow): click it for the start page, right-click to stop. When Windows asks whether Python may use the network, allow **Private networks** so phones can connect.
 
 **Linux:** use Python 3.10 or later and PortAudio (`sudo apt install libportaudio2`).
 
 ```
-git clone https://github.com/rbessinger/lightpilot.git ~/LightPilot && cd ~/LightPilot
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m lightpilot --open
+git clone https://github.com/rbessinger/lightpilot.git ~/LightPilot && bash ~/LightPilot/extras/install-linux.sh
 ```
+
+LightPilot is then in your app menu. Opening it again while it runs brings the start page back.
 
 For USB DMX on Linux, add yourself to the `dialout` group. **Try it with no lights:** on a Mac, double-click **Try the Demo**. Anywhere else, run `python -m lightpilot --output sim --open`.
 

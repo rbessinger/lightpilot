@@ -59,9 +59,9 @@ Venue rules and the global safety limits sit on top of everything.
 
 ## 2. Starting, stopping and updating
 
-- **Mac:** open LightPilot from Applications. It runs in the background, with no Terminal window.
-- **Windows:** use the Start menu or the desktop shortcut.
-- **Linux:** run `.venv/bin/python -m lightpilot --open`.
+- **Mac:** open LightPilot from Applications (or Spotlight, Launchpad or the Dock), like any app. While it runs it's in the Dock: click the icon for the start page, and Cmd+Q or Quit from the Dock stops it (the lights black out first).
+- **Windows:** use the Start menu or the desktop shortcut. While it runs, its icon is in the notification area by the clock: click it for the start page, right-click and choose Stop LightPilot to quit.
+- **Linux:** open LightPilot from your app menu (added by `extras/install-linux.sh`), or run `.venv/bin/python -m lightpilot --open`.
 
 Either way, the **start page** opens with a QR code. Scan it on a phone or tablet on the same Wi-Fi. Opening LightPilot again while it's running just brings the start page back.
 

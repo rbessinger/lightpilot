@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import math
 import os
 import socket
@@ -1217,6 +1218,62 @@ def play_wav(show: Show, path: str, realtime=True):
             time.sleep(max(0, target - time.monotonic()))
 
 
+MAC_APP_VERSION = 2     # matches APP_VERSION in extras/make-mac-app.sh
+
+
+def _refresh_mac_app():
+    """Rebuild LightPilot.app when it's from an older installer. Updates come through git and
+    can't replace the app itself, so LightPilot does it here, in the background. (Older apps ran
+    the server as the app, so opening it again said "LightPilot is not open anymore".)"""
+    if sys.platform != "darwin" or os.environ.get("LIGHTPILOT_CI"):
+        return
+    home = os.path.expanduser("~")
+    apps = [p for p in ("/Applications/LightPilot.app", os.path.join(home, "Applications", "LightPilot.app")) if os.path.isdir(p)]
+    for app in apps:
+        try:
+            with open(os.path.join(app, "Contents", "Resources", "lightpilot-app-version")) as f:
+                if int(f.read().strip() or 0) >= MAC_APP_VERSION:
+                    return
+        except (OSError, ValueError):
+            pass
+    if not apps:
+        return              # no app installed (running from a terminal): leave it alone
+    script = os.path.join(ROOT, "extras", "make-mac-app.sh")
+    try:
+        subprocess.Popen(["/bin/bash", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        print("Rebuilding LightPilot.app as a normal Mac app (Dock icon, Cmd+Q to quit)")
+    except OSError as e:
+        print("Couldn't rebuild LightPilot.app:", e)
+
+
+def _start_tray(show, port):
+    """Windows: a LightPilot icon in the notification area, like any background app. Click it
+    for the start page; right-click for Open or Stop. Skipped quietly if it can't load."""
+    if sys.platform != "win32" or os.environ.get("LIGHTPILOT_CI"):
+        return
+    try:
+        import pystray
+        from PIL import Image
+        import webbrowser
+        img = Image.open(os.path.join(ROOT, "extras", "LightPilot.ico"))
+
+        def open_start(icon=None, item=None):
+            webbrowser.open(f"http://127.0.0.1:{port}/start")
+
+        def stop(icon, item):
+            show.engine.command("blackout", True)
+            icon.stop()
+            threading.Timer(0.5, lambda: os._exit(0)).start()
+        icon = pystray.Icon("LightPilot", img, "LightPilot", menu=pystray.Menu(
+            pystray.MenuItem("Open LightPilot", open_start, default=True),
+            pystray.MenuItem("Stop LightPilot", stop)))
+        icon.run_detached()
+        show.tray = icon
+    except Exception as e:
+        print("Notification-area icon not available:", e)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="lightpilot", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1255,6 +1312,8 @@ def main(argv=None):
         sys.stderr.reconfigure(line_buffering=True)
     except Exception:
         pass
+
+    _refresh_mac_app()
 
     if a.list_inputs:
         import sounddevice as sd
@@ -1333,6 +1392,7 @@ def main(argv=None):
     print(f"Companion / Stream Deck: HTTP GET http://{local_ip()}:{a.web_port}/api/go  ...  or OSC to port {a.osc_port}\n")
 
     threading.Thread(target=show.loop, daemon=True).start()
+    _start_tray(show, a.web_port)
     if prefs.get("serato") and not a.wav:
         show.serato = serato.SeratoWatcher(show.on_track)
         if show.serato.start():
