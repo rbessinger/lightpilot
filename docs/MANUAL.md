@@ -404,8 +404,21 @@ Everything lives in the LightPilot folder (`~/LightPilot` on Mac and Linux, `%US
 | BPM wrong or never locks | Use a cleaner source (Serato's virtual audio or a line input). Raise **Room noise** if it's a mic in a loud room. |
 | Phone can't connect | Use the same Wi-Fi as the computer. Some venue networks block devices from seeing each other: use a travel router or the computer's hotspot. On Windows, allow Python on Private networks in the firewall. |
 | "Enter the PIN" on your phone | A control PIN is set. Enter it once per device, or clear it in Settings on the computer. |
+| Mac: "The application LightPilot is not open anymore", or LightPilot isn't in /Applications | An older copy is still running from before the update that made LightPilot a normal app, so it never restarted to update itself. Restart the Mac (or click **Stop LightPilot** on the start page), then open LightPilot once: it updates and puts the new app in /Applications within about a minute. To do it in one step instead, open Terminal and run the command below this table. |
+| Mac: asked for the microphone again after an update | The rebuilt app counts as a new app to macOS. Click **Allow**, or turn LightPilot on in System Settings, Privacy & Security, Microphone. |
+| Opening LightPilot does nothing | It may already be running in the background. Go to `http://127.0.0.1:8080/start` in a browser on that computer. |
+| LightPilot won't stop | Mac: Cmd+Q its Dock icon, or run `pkill -f "python -m lightpilot"` in Terminal. Windows: right-click its icon by the clock and choose **Stop LightPilot**, or end `pythonw.exe` in Task Manager. Linux: `pkill -f "python -m lightpilot"`. |
+| Windows: no LightPilot icon by the clock | Click the ^ arrow by the clock; it may be in there (you can drag it out). If it's missing after an update, run **Install LightPilot (Windows).bat** again: your shows and settings are kept. |
 | An update misbehaves | **Undo last update** on the start page. |
 | Anything at a gig | **Stop LightPilot** blacks out and quits. Switch fixtures to their own sound-active mode, or plug in your usual controller, then send the log with a bug report afterwards. |
+
+**Mac: stop the old copy, update and rebuild the app in one step.** Open Terminal (Cmd+Space, type Terminal), paste this, and press Return. It stops any LightPilot that's running, pulls the latest version, builds the app into /Applications (or your own Applications folder if you can't write to the main one) and opens it:
+
+```
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/api/quit; sleep 2; pkill -f "python -m lightpilot"; cd "$HOME/LightPilot" && git pull --ff-only && bash extras/make-mac-app.sh && open -a LightPilot
+```
+
+If you installed LightPilot somewhere other than the LightPilot folder in your home folder, change `$HOME/LightPilot` to that folder.
 
 ---
 
