@@ -1218,7 +1218,7 @@ def play_wav(show: Show, path: str, realtime=True):
             time.sleep(max(0, target - time.monotonic()))
 
 
-MAC_APP_VERSION = 2     # matches APP_VERSION in extras/make-mac-app.sh
+MAC_APP_VERSION = 3     # matches APP_VERSION in extras/make-mac-app.sh
 
 
 def _refresh_mac_app():

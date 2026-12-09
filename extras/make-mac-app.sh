@@ -5,7 +5,7 @@
 # it again by itself when the app needs rebuilding after an update.
 set -e
 DEST="${LIGHTPILOT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-APP_VERSION=2          # bump when the app itself changes, so installed copies rebuild
+APP_VERSION=3          # bump when the app itself changes, so installed copies rebuild
 PORT=8080
 
 if [ -w /Applications ]; then TARGET="/Applications/LightPilot.app"
@@ -31,7 +31,9 @@ on startServer()
 	if serverUp() then
 		open location "http://127.0.0.1:" & port & "/start"
 	else
-		do shell script "cd " & quoted form of root & " && mkdir -p logs && export PATH=/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:/usr/bin:/bin && nohup ./.venv/bin/python -m lightpilot --open --log logs/lightpilot.log > /dev/null 2>&1 &"
+		-- only the server goes in the background, with nothing left attached to this script's
+		-- output, so the app is free to answer the Dock and Quit straight away
+		do shell script "cd " & quoted form of root & " || exit 1; mkdir -p logs; export PATH=/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:/usr/bin:/bin; nohup ./.venv/bin/python -m lightpilot --open --log logs/lightpilot.log > /dev/null 2>&1 < /dev/null &"
 	end if
 end startServer
 
